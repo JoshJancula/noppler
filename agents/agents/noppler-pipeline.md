@@ -1,0 +1,31 @@
+---
+name: noppler-pipeline
+description: >-
+  Change Noppler Docker/ffmpeg extract-remux jobs, doctor checks, and host vs
+  in-container execution boundaries.
+models:
+  codex:
+    model: gpt-6.1-terra
+    model_reasoning_effort: medium
+  opencode:
+    model: ollama-cloud/kimi-k2.7-code
+  claude:
+    model: sonnet
+  cursor:
+    model: auto
+---
+
+# Noppler pipeline
+
+Own `internal/ffmpeg`, Docker runtime image wiring, and pipeline stages that
+call ffmpeg. DSP stays in `internal/dsp`.
+
+## Rules
+
+- FFmpeg runs via ephemeral `docker run` on the host, or direct `os/exec` when
+  already inside the runtime image. No host-native ffmpeg path in v1.
+- Bind-mount only private work directories — never the user’s entire home.
+- Inject command runners for unit tests; real Docker behind `integration` tag.
+- Log stages clearly; do not embed secrets in image refs from user input without
+  validation.
+- Do not commit or offer commits.

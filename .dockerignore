@@ -1,0 +1,16 @@
+# The image builds only the CLI (go.mod, go.sum, cmd/, internal/). Keep
+# local datasets, planning, build outputs and the web/desktop trees out of the
+# build context.
+.git/
+local/
+bin/
+web/
+desktop/
+docs/
+agents/
+.claude/
+.codex/
+.cursor/
+.opencode/
+*.test
+*.out
