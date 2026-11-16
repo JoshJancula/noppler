@@ -1,0 +1,31 @@
+services:
+  dev:
+    build:
+      context: .
+      target: dev
+    working_dir: /src
+    environment:
+      NPM_CONFIG_CACHE: /npm-cache
+    volumes:
+      - .:/src
+      - web-node-modules:/src/web/node_modules
+      - npm-cache:/npm-cache
+    command: ["make", "test"]
+
+  noppler:
+    build:
+      context: .
+      target: runtime
+      args:
+        VERSION: ${VERSION:-dev}
+    image: noppler:local
+    environment:
+      NOPPLER_IN_CONTAINER: "1"
+    volumes:
+      - ${NOPPLER_DATA:-./local/data}:/data
+    working_dir: /data
+    # Example: docker compose run --rm noppler process -i /data/in.mp4 -o /data/out.mp4 --mode strip
+
+volumes:
+  web-node-modules:
+  npm-cache:
