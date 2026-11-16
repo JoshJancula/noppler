@@ -1,0 +1,329 @@
+// Design tokens: the only file that contains literal colours, sizes, and stacks.
+
+@font-face {
+  font-family: "Sora";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../assets/fonts/sora-latin-400-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Sora";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("../assets/fonts/sora-latin-500-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Sora";
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url("../assets/fonts/sora-latin-600-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Sora";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("../assets/fonts/sora-latin-700-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("../assets/fonts/ibm-plex-mono-latin-400-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("../assets/fonts/ibm-plex-mono-latin-500-normal.woff2") format("woff2");
+}
+
+:root,
+[data-theme="light"],
+[data-theme="dark"] {
+  --n-ink-0: #ffffff;
+  --n-paper: #f9f8f3;
+  --n-ink-50: #f2f2f0;
+  --n-ink-100: #e4e4e0;
+  --n-ink-200: #cbcbc4;
+  --n-ink-300: #a8a89f;
+  --n-ink-400: #7e7e74;
+  --n-ink-500: #5c5c54;
+  --n-ink-600: #3f3f39;
+  --n-ink-700: #2a2a26;
+  --n-ink-800: #1c1c19;
+  --n-ink-900: #131311;
+  --n-ink-950: #0c0c0b;
+
+  --n-amber-300: #f2c078;
+  --n-amber-400: #e8a94b;
+  --n-amber-500: #d8891f;
+  --n-amber-600: #b56c12;
+  --n-amber-700: #8a520e;
+
+  --n-danger-500: #c44b4b;
+  --n-danger-600: #9e3535;
+
+  --n-cool-400: #7eb8c9;
+  --n-cool-500: #5a9aab;
+  --n-cool-600: #3f7d8c;
+
+  --n-font-sans: "Sora", "Segoe UI", sans-serif;
+  --n-font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", menlo, monospace;
+  --n-font-display: var(--n-font-sans);
+  --n-font-body: var(--n-font-sans);
+
+  --n-text-2xs: 0.6875rem;
+  --n-text-xs: 0.75rem;
+  --n-text-sm: 0.8125rem;
+  --n-text-md: 0.875rem;
+  --n-text-lg: 1rem;
+  --n-text-xl: 1.25rem;
+  --n-text-2xl: 1.625rem;
+  --n-text-3xl: 2rem;
+  --n-text-4xl: 2.5rem;
+
+  --n-weight-medium: 500;
+  --n-weight-semibold: 600;
+  --n-weight-bold: 700;
+
+  --n-leading-tight: 1.2;
+  --n-leading-snug: 1.45;
+  --n-leading-body: 1.6;
+
+  --n-tracking-display: -0.04em;
+  --n-tracking-tight: -0.02em;
+  --n-tracking-label: 0.1em;
+
+  --n-space-1: 0.25rem;
+  --n-space-2: 0.5rem;
+  --n-space-3: 0.75rem;
+  --n-space-4: 1rem;
+  --n-space-5: 1.25rem;
+  --n-space-6: 1.5rem;
+  --n-space-7: 2rem;
+  --n-space-8: 2.75rem;
+
+  --n-radius-sm: 0.25rem;
+  --n-radius-md: 0.4rem;
+  --n-radius-lg: 0.55rem;
+
+  --n-line: 1px;
+  --n-ring-width: 2px;
+  --n-ring-offset: 2px;
+
+  --n-control-md: 2.5rem;
+  --n-control-lg: 2.75rem;
+
+  --n-content-max: 96rem;
+  --n-gutter: clamp(1.25rem, 3.5vw, 2.75rem);
+  // Side inset that keeps topbar and page content on one centred column.
+  --n-inset: max(var(--n-gutter), calc((100% - var(--n-content-max)) / 2));
+
+  --n-motion-fast: 140ms;
+  --n-motion-base: 240ms;
+  --n-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --n-z-content: 1;
+  --n-scrim: #000;
+}
+
+:root,
+[data-theme="light"] {
+  --n-canvas: var(--n-ink-50);
+  --n-surface: var(--n-paper);
+  --n-surface-sunken: #ebebe7;
+  --n-surface-hover: var(--n-ink-100);
+  --n-chrome: color-mix(in srgb, var(--n-paper) 88%, transparent);
+
+  /* Audio charts: heat ramp from the surface to --n-chart-heat; pass curves
+     in a hue validated against it (dataviz validator, light surface). */
+  --n-chart-heat: var(--n-amber-700);
+  --n-chart-curve: #256abf;
+  --n-chart-band: color-mix(in srgb, var(--n-amber-500) 14%, transparent);
+
+  --n-fg: var(--n-ink-900);
+  --n-muted: var(--n-ink-500);
+  --n-quiet: var(--n-ink-400);
+
+  --n-border: var(--n-ink-200);
+  --n-divider: var(--n-ink-100);
+
+  --n-primary: var(--n-ink-900);
+  --n-primary-hover: var(--n-ink-700);
+  --n-on-primary: var(--n-ink-0);
+
+  --n-accent: var(--n-amber-600);
+  --n-accent-soft: color-mix(in srgb, var(--n-amber-500) 18%, transparent);
+  --n-selected: color-mix(in srgb, var(--n-amber-500) 16%, transparent);
+  --n-selected-text: var(--n-amber-700);
+
+  --n-danger: var(--n-danger-600);
+  --n-warn: var(--n-amber-600);
+  --n-warn-text: var(--n-amber-700);
+  --n-cool: var(--n-cool-600);
+  --n-btn-fg: var(--n-on-primary);
+
+  --n-bg: var(--n-canvas);
+  --n-panel: var(--n-surface);
+
+  --n-scan: color-mix(in srgb, var(--n-amber-500) 10%, transparent);
+  --n-glow: color-mix(in srgb, var(--n-amber-400) 22%, transparent);
+  --n-shadow-panel: 0 1px 0 color-mix(in srgb, #fff 70%, transparent),
+    0 18px 40px color-mix(in srgb, var(--n-ink-900) 8%, transparent);
+
+  // Surface roles: components pick a role, each theme decides the value.
+  --n-well: var(--n-paper);
+  --n-file-row-bg: #f2f0e8;
+  --n-option-bg: var(--n-paper);
+  --n-field-bg: var(--n-paper);
+  --n-field-inset-bg: var(--n-paper);
+  --n-table-head-bg: #f2f0e8;
+  --n-shadow-card: 0 1px 2px color-mix(in srgb, var(--n-ink-900) 7%, transparent),
+    0 6px 16px color-mix(in srgb, var(--n-ink-900) 4%, transparent);
+  --n-accent-text: var(--n-amber-700);
+  --n-track-off: var(--n-ink-300);
+  --n-knob-off: var(--n-ink-0);
+  --n-knob-on: var(--n-ink-0);
+  --n-primary-disabled-bg: var(--n-ink-200);
+  --n-primary-disabled-fg: var(--n-ink-400);
+  --n-primary-disabled-opacity: 1;
+
+  // Ionic semantic colors (ion-button color="…") — keep in sync with roles above.
+  // rgb/shade/tint required so Ionic hover/activated never fall back to stock blue.
+  --ion-color-primary: var(--n-primary);
+  --ion-color-primary-rgb: 19, 19, 17;
+  --ion-color-primary-contrast: var(--n-on-primary);
+  --ion-color-primary-contrast-rgb: 255, 255, 255;
+  --ion-color-primary-shade: var(--n-ink-700);
+  --ion-color-primary-tint: var(--n-ink-600);
+  --ion-color-secondary: var(--n-cool);
+  --ion-color-secondary-rgb: 90, 154, 171;
+  --ion-color-secondary-contrast: var(--n-on-primary);
+  --ion-color-secondary-contrast-rgb: 255, 255, 255;
+  --ion-color-secondary-shade: var(--n-cool-600);
+  --ion-color-secondary-tint: var(--n-cool-400);
+  --ion-color-tertiary: var(--n-accent-text);
+  --ion-color-tertiary-rgb: 138, 82, 14;
+  --ion-color-tertiary-contrast: var(--n-on-primary);
+  --ion-color-tertiary-contrast-rgb: 255, 255, 255;
+  --ion-color-tertiary-shade: var(--n-amber-700);
+  --ion-color-tertiary-tint: var(--n-amber-500);
+  --ion-color-success: var(--n-cool);
+  --ion-color-success-contrast: var(--n-on-primary);
+  --ion-color-warning: var(--n-warn);
+  --ion-color-warning-contrast: var(--n-on-primary);
+  --ion-color-danger: var(--n-danger);
+  --ion-color-danger-rgb: 196, 75, 75;
+  --ion-color-danger-contrast: var(--n-on-primary);
+  --ion-color-danger-contrast-rgb: 255, 255, 255;
+  --ion-color-danger-shade: var(--n-danger-600);
+  --ion-color-danger-tint: var(--n-danger-500);
+  --ion-color-medium: var(--n-muted);
+  --ion-color-medium-contrast: var(--n-fg);
+  --ion-color-light: var(--n-surface);
+  --ion-color-light-contrast: var(--n-fg);
+  --ion-color-dark: var(--n-fg);
+  --ion-color-dark-contrast: var(--n-on-primary);
+}
+
+[data-theme="dark"] {
+  --n-canvas: var(--n-ink-950);
+  --n-surface: var(--n-ink-900);
+  --n-surface-sunken: #10100e;
+  --n-surface-hover: var(--n-ink-800);
+  --n-chrome: color-mix(in srgb, var(--n-ink-950) 82%, transparent);
+
+  --n-chart-heat: var(--n-amber-300);
+  --n-chart-curve: #3987e5;
+  --n-chart-band: color-mix(in srgb, var(--n-amber-400) 12%, transparent);
+
+  --n-fg: #f1f0ea;
+  --n-muted: var(--n-ink-400);
+  --n-quiet: var(--n-ink-500);
+
+  --n-border: #2a2a26;
+  --n-divider: #1a1a17;
+
+  --n-primary: var(--n-amber-500);
+  --n-primary-hover: var(--n-amber-400);
+  --n-on-primary: var(--n-ink-950);
+
+  --n-accent: var(--n-amber-400);
+  --n-accent-soft: color-mix(in srgb, var(--n-amber-400) 16%, transparent);
+  --n-selected: color-mix(in srgb, var(--n-amber-400) 14%, transparent);
+  --n-selected-text: var(--n-amber-300);
+
+  --n-danger: #e07070;
+  --n-warn: var(--n-amber-400);
+  --n-warn-text: var(--n-amber-300);
+  --n-cool: var(--n-cool-400);
+  --n-btn-fg: var(--n-ink-950);
+
+  --n-bg: var(--n-canvas);
+  --n-panel: var(--n-surface);
+
+  --n-scan: color-mix(in srgb, var(--n-amber-400) 7%, transparent);
+  --n-glow: color-mix(in srgb, var(--n-amber-400) 12%, transparent);
+  --n-shadow-panel: 0 18px 40px color-mix(in srgb, #000 45%, transparent);
+
+  --n-well: var(--n-surface-sunken);
+  --n-file-row-bg: var(--n-surface);
+  --n-option-bg: var(--n-surface-sunken);
+  --n-field-bg: var(--n-surface-sunken);
+  --n-field-inset-bg: var(--n-surface-sunken);
+  --n-table-head-bg: var(--n-surface-sunken);
+  --n-shadow-card: none;
+  --n-accent-text: var(--n-accent);
+  --n-track-off: var(--n-border);
+  --n-knob-off: var(--n-fg);
+  --n-knob-on: var(--n-surface);
+  --n-primary-disabled-bg: var(--n-primary);
+  --n-primary-disabled-fg: var(--n-on-primary);
+  --n-primary-disabled-opacity: 0.45;
+
+  --ion-color-primary: var(--n-primary);
+  --ion-color-primary-rgb: 216, 137, 31;
+  --ion-color-primary-contrast: var(--n-on-primary);
+  --ion-color-primary-contrast-rgb: 12, 12, 11;
+  --ion-color-primary-shade: var(--n-amber-600);
+  --ion-color-primary-tint: var(--n-amber-400);
+  --ion-color-secondary: var(--n-cool);
+  --ion-color-secondary-rgb: 126, 184, 201;
+  --ion-color-secondary-contrast: var(--n-on-primary);
+  --ion-color-secondary-contrast-rgb: 12, 12, 11;
+  --ion-color-secondary-shade: var(--n-cool-600);
+  --ion-color-secondary-tint: var(--n-cool-400);
+  --ion-color-tertiary: var(--n-accent-text);
+  --ion-color-tertiary-rgb: 232, 169, 75;
+  --ion-color-tertiary-contrast: var(--n-on-primary);
+  --ion-color-tertiary-contrast-rgb: 12, 12, 11;
+  --ion-color-tertiary-shade: var(--n-amber-600);
+  --ion-color-tertiary-tint: var(--n-amber-300);
+  --ion-color-success: var(--n-cool);
+  --ion-color-success-contrast: var(--n-on-primary);
+  --ion-color-warning: var(--n-warn);
+  --ion-color-warning-contrast: var(--n-on-primary);
+  --ion-color-danger: var(--n-danger);
+  --ion-color-danger-rgb: 224, 112, 112;
+  --ion-color-danger-contrast: var(--n-on-primary);
+  --ion-color-danger-contrast-rgb: 12, 12, 11;
+  --ion-color-danger-shade: var(--n-danger-500);
+  --ion-color-danger-tint: var(--n-danger);
+  --ion-color-medium: var(--n-muted);
+  --ion-color-medium-contrast: var(--n-fg);
+  --ion-color-light: var(--n-surface);
+  --ion-color-light-contrast: var(--n-fg);
+  --ion-color-dark: var(--n-fg);
+  --ion-color-dark-contrast: var(--n-on-primary);
+}

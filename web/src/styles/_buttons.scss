@@ -1,0 +1,197 @@
+@use "mixins" as *;
+
+/* All actionable CTAs are ion-button. Native <button class="btn"> is banned. */
+
+ion-button {
+  --border-radius: var(--n-radius-md);
+  --padding-top: 0;
+  --padding-bottom: 0;
+  --padding-start: var(--n-space-3);
+  --padding-end: var(--n-space-3);
+  --box-shadow: none;
+  margin: 0;
+  height: var(--n-control-md);
+  min-height: var(--n-control-md);
+  font: inherit;
+  font-size: var(--n-text-sm);
+  font-weight: var(--n-weight-semibold);
+  letter-spacing: normal;
+  text-transform: none;
+  vertical-align: middle;
+}
+
+ion-button::part(native) {
+  transition:
+    background var(--n-motion-fast) var(--n-ease),
+    color var(--n-motion-fast) var(--n-ease),
+    opacity var(--n-motion-fast) var(--n-ease);
+}
+
+ion-button ion-icon {
+  display: block;
+  flex: 0 0 auto;
+  width: 1.05rem;
+  height: 1.05rem;
+  font-size: 1.05rem;
+  pointer-events: none;
+}
+
+/* Uncolored clear defaults to fg. Colored clear uses Ionic semantic roles. */
+ion-button[fill="clear"]:not([color]) {
+  --background: transparent;
+  --background-hover: var(--n-surface-hover);
+  --background-activated: var(--n-surface-hover);
+  --color: var(--n-fg);
+  --color-hover: var(--n-fg);
+}
+
+ion-button[fill="clear"][color] {
+  --background: transparent;
+}
+
+ion-button[color="secondary"][fill="clear"] {
+  --color: var(--ion-color-secondary);
+  --color-hover: var(--ion-color-secondary);
+  --background-hover: color-mix(in srgb, var(--ion-color-secondary) 14%, transparent);
+  --background-activated: color-mix(in srgb, var(--ion-color-secondary) 14%, transparent);
+}
+
+ion-button[color="tertiary"][fill="clear"] {
+  --color: var(--ion-color-tertiary);
+  --color-hover: var(--ion-color-tertiary);
+  --background-hover: color-mix(in srgb, var(--ion-color-tertiary) 14%, transparent);
+  --background-activated: color-mix(in srgb, var(--ion-color-tertiary) 14%, transparent);
+}
+
+ion-button[color="warning"][fill="clear"] {
+  --color: var(--ion-color-warning);
+  --color-hover: var(--ion-color-warning);
+  --background-hover: color-mix(in srgb, var(--ion-color-warning) 14%, transparent);
+  --background-activated: color-mix(in srgb, var(--ion-color-warning) 14%, transparent);
+}
+
+ion-button[color="dark"][fill="clear"] {
+  --color: var(--ion-color-dark);
+  --color-hover: var(--ion-color-dark);
+  --background-hover: var(--n-surface-hover);
+  --background-activated: var(--n-surface-hover);
+}
+
+ion-button[color="primary"]:not([fill="clear"]):not([fill="outline"]) {
+  --background: var(--n-primary);
+  --background-hover: var(--n-primary-hover);
+  --background-activated: var(--n-primary-hover);
+  --color: var(--n-on-primary);
+  --color-hover: var(--n-on-primary);
+  min-width: 8.5rem;
+}
+
+ion-button[color="primary"]:not([fill="clear"]):not([fill="outline"]):disabled,
+ion-button[color="primary"]:not([fill="clear"]):not([fill="outline"]).button-disabled {
+  --background: var(--n-primary-disabled-bg);
+  --color: var(--n-primary-disabled-fg);
+  opacity: var(--n-primary-disabled-opacity);
+}
+
+ion-button[fill="outline"] {
+  --border-width: var(--n-line);
+  --border-color: var(--n-border);
+  --background: transparent;
+  --color: var(--n-fg);
+}
+
+ion-button[fill="outline"]:hover {
+  --border-color: var(--n-primary);
+  --color: var(--n-primary);
+}
+
+ion-button[color="danger"][fill="outline"] {
+  --border-color: var(--n-danger);
+  --color: var(--n-danger);
+  --background: transparent;
+  --background-hover: color-mix(in srgb, var(--n-danger) 14%, transparent);
+  --background-activated: color-mix(in srgb, var(--n-danger) 14%, transparent);
+}
+
+ion-button[color="danger"][fill="outline"]:hover {
+  --border-color: var(--n-danger);
+  --color: var(--n-danger);
+}
+
+ion-button[color="danger"][fill="clear"] {
+  --color: var(--n-danger);
+  --color-hover: var(--n-danger);
+  --background-hover: color-mix(in srgb, var(--n-danger) 14%, transparent);
+  --background-activated: color-mix(in srgb, var(--n-danger) 14%, transparent);
+}
+
+ion-button[color="medium"][fill="clear"] {
+  --color: var(--n-muted);
+  --color-hover: var(--n-fg);
+  --background-hover: var(--n-surface-hover);
+  --background-activated: var(--n-surface-hover);
+}
+
+ion-button.ion-focused::part(native),
+ion-button:focus-visible::part(native) {
+  @include focus-ring;
+}
+
+/* Icon-only square controls */
+ion-button[aria-label]:has(ion-icon[slot="icon-only"]),
+ion-button.sc-file-remove {
+  --padding-start: 0;
+  --padding-end: 0;
+  width: var(--n-control-md);
+  min-width: var(--n-control-md);
+}
+
+ion-button[aria-label]:has(ion-icon[slot="icon-only"]) ion-icon,
+ion-button.sc-file-remove ion-icon {
+  width: 1.15rem;
+  height: 1.15rem;
+  font-size: 1.15rem;
+}
+
+/* Toggles inherit Ionic primary; pin to brand amber so checked/hover never go stock blue. */
+ion-toggle {
+  --track-background: var(--n-track-off);
+  --track-background-checked: var(--n-accent);
+  --handle-background: var(--n-knob-off);
+  --handle-background-checked: var(--n-knob-on);
+}
+
+/* Optional product tints (scrub / doppler / combo / process-more) on top of Ionic roles. */
+ion-button.n-btn-more {
+  height: 2.75rem;
+  min-height: 2.75rem;
+  min-width: 14rem;
+  --padding-start: var(--n-space-6);
+  --padding-end: var(--n-space-6);
+  font-size: var(--n-text-lg);
+  --color: var(--n-accent-text);
+  --color-hover: var(--n-accent-text);
+  --background-hover: color-mix(in srgb, var(--n-accent) 14%, transparent);
+  --background-activated: color-mix(in srgb, var(--n-accent) 14%, transparent);
+}
+
+ion-button.n-btn-tone-scrub {
+  --color: var(--n-accent-text);
+  --color-hover: var(--n-accent-text);
+  --background-hover: color-mix(in srgb, var(--n-accent) 14%, transparent);
+  --background-activated: color-mix(in srgb, var(--n-accent) 14%, transparent);
+}
+
+ion-button.n-btn-tone-doppler {
+  --color: var(--n-cool);
+  --color-hover: var(--n-cool);
+  --background-hover: color-mix(in srgb, var(--n-cool) 14%, transparent);
+  --background-activated: color-mix(in srgb, var(--n-cool) 14%, transparent);
+}
+
+ion-button.n-btn-tone-combo {
+  --color: var(--n-selected-text);
+  --color-hover: var(--n-selected-text);
+  --background-hover: color-mix(in srgb, var(--n-accent) 18%, transparent);
+  --background-activated: color-mix(in srgb, var(--n-accent) 18%, transparent);
+}

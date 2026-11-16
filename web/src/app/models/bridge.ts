@@ -1,0 +1,312 @@
+/** Wails returns exported Go field names on bound structs. */
+export interface DoctorReport {
+  OK: boolean;
+  Mode: string;
+  Image?: string;
+  DockerOK: boolean;
+  ImageOK: boolean;
+  FFmpegOK: boolean;
+  FFmpegVer?: string;
+  Notes?: string[];
+  LogDir?: string;
+  StateDir?: string;
+}
+
+export interface ProgressEvent {
+  Stage: string;
+  Percent: number;
+  Message: string;
+}
+
+export interface HistoryEntry {
+  ID: string;
+  Input: string;
+  Output: string;
+  Action: string;
+  Mode: string;
+  Strategy: string;
+  Kind: string;
+  FinishedAt: string;
+  DurationMs: number;
+  Items: number;
+  Location: number;
+  Device: number;
+  Time: number;
+  Other: number;
+}
+
+export interface ScrubItem {
+  Label: string;
+  Value: string;
+}
+
+export interface ScrubGroup {
+  Category: "location" | "device" | "time" | "other";
+  Items: ScrubItem[];
+}
+
+export interface ScrubResult {
+  Input: string;
+  Output: string;
+  Format: string;
+  Groups?: ScrubGroup[];
+  HasLocation: boolean;
+  Verified: boolean;
+  Error?: string;
+}
+
+export interface FileItem {
+  Input: string;
+  Output: string;
+  /** When true, this file is overwritten instead of writing a sibling copy. */
+  ReplaceOriginal?: boolean;
+}
+
+export interface RunRequest {
+  Inspect: boolean;
+  Scrub: boolean;
+  Doppler: boolean;
+  /** Read-only audio cue report; exclusive with the other actions. */
+  Analyze?: boolean;
+  Mode: string;
+  Strategy: string;
+  KeepOrientation: boolean;
+  Mono: boolean;
+  /** Destroy strength in (0, 1]; 0 uses the backend default. */
+  Strength: number;
+  Decoy: boolean;
+  /** Overwrite inputs via a temp-file write. Ignored for inspect-only. */
+  ReplaceOriginal: boolean;
+  /** Optional per-file replace flags aligned with the remembered file list. */
+  ReplaceFiles?: boolean[];
+}
+
+export interface RunResult {
+  Output: string;
+  ScrubResults?: ScrubResult[];
+  DidDoppler: boolean;
+  DidScrub: boolean;
+  InspectOnly: boolean;
+  AnalyzeResults?: AnalyzeResult[];
+  /** Set for an anti-doppler run on media: cues before and after. */
+  Comparisons?: AnalyzeCompare[] | null;
+}
+
+/** One processed file's audio cues before and after processing. */
+export interface AnalyzeCompare {
+  Input: string;
+  Output: string;
+  Before: AnalyzeResult;
+  After: AnalyzeResult;
+}
+
+export type PassKind = "unknown" | "road" | "propeller" | "jet" | "helicopter" | "aircraft";
+
+export interface AnalyzePass {
+  ClosestSec: number;
+  SpeedMS: number;
+  DistanceM: number;
+  /** Speeds and distances whose curve fits nearly as well as the best. */
+  SpeedLoMS?: number;
+  SpeedHiMS?: number;
+  DistanceLoM?: number;
+  DistanceHiM?: number;
+  /** False when the range is wide or the bend too sharp to state a speed. */
+  SpeedClear?: boolean;
+  DistanceClear?: boolean;
+  /** Seconds the pitch takes to bend, and the fraction it falls. */
+  BendSec?: number;
+  PitchDrop?: number;
+  /**
+   * Not confirmed: the pitch steps down too fast to tell a pass from an
+   * engine changing revs or a voice. Listed, not counted as a vehicle.
+   */
+  Possible?: boolean;
+  /** Possible because it was heard only below 400 Hz, too faintly to tell from a voice. */
+  Faint?: boolean;
+  /** Possible because its closest moment falls on speech-like syllables: probably a voice. */
+  Voice?: boolean;
+  Weak?: boolean;
+  /** The clip holds only part of the bend: closest moment, speed and distance unclear. */
+  Partial?: boolean;
+  /** Found by the long-window search (a distant source). */
+  Slow?: boolean;
+  Harmonics: number;
+  FundamentalHz: number;
+  Z: number;
+  DenseComb: boolean;
+  /** Best guess at the source, from speed, distance and pitch. */
+  Kind?: PassKind;
+  KindLikely?: boolean;
+  /** Rest frequencies of the pass's lines (Hz). */
+  Lines?: number[] | null;
+  CurveFromSec?: number;
+  CurveToSec?: number;
+  /** Doppler scale per spectrogram column; heard Hz = line * scale. */
+  Scale?: number[] | null;
+  /** Close-up of the pass (null when there is nothing to show). */
+  Detail?: PassDetail | null;
+}
+
+/**
+ * A pass close-up: linear frequency, each frequency's median level
+ * subtracted. Levels (base64) is row-major Rows by Cols, row 0 at LoHz; 255
+ * is RangeDB over the median. Scale per column; heard Hz = line * scale.
+ */
+export interface PassDetail {
+  FromSec: number;
+  ToSec: number;
+  LoHz: number;
+  HiHz: number;
+  Rows: number;
+  Cols: number;
+  RangeDB: number;
+  Levels: string | null;
+  Scale: number[] | null;
+  Lines: number[] | null;
+}
+
+export interface AnalyzeSpectrum {
+  LoHz: number;
+  HiHz: number;
+  /** dB relative to the speech band's typical level, log-spaced. */
+  DB: number[] | null;
+}
+
+export interface AnalyzeSpectrogram {
+  LoHz: number;
+  HiHz: number;
+  Seconds: number;
+  Rows: number;
+  Cols: number;
+  RangeDB: number;
+  /** Level 255 on the Spectrum's dB scale. */
+  TopDB?: number;
+  /** Row-major levels 0-255 (row 0 lowest), base64 from Go []byte. */
+  Levels: string | null;
+}
+
+/** Engine-like noise without a pitch to follow. Slow marks a long low
+ * rumble, listed as possible. */
+export interface AnalyzeNoise {
+  FromSec: number;
+  ToSec: number;
+  PeakSec: number;
+  RiseDB: number;
+  Slow: boolean;
+  /** A rumble shaped like an aircraft miles off (low-heavy, highs absorbed, not gusty). */
+  Distant?: boolean;
+  /** Distant, judged on the whole recording: no quieter stretch to rise from, so RiseDB is 0. */
+  Whole?: boolean;
+}
+
+/** A stretch the sound classifier hears as an aircraft; possible only.
+ * Score is 0-1; Traffic marks a peak that also sounds like road traffic. */
+export interface AnalyzeSound {
+  FromSec: number;
+  ToSec: number;
+  PeakSec: number;
+  Score: number;
+  Traffic: boolean;
+}
+
+export interface AnalyzeLine {
+  Hz: number;
+  DB: number;
+  Segments: number;
+  Of: number;
+}
+
+/** Audio cue report for one file. Band levels are dB relative to the speech
+ * band; -120 means silent. */
+export interface AnalyzeResult {
+  Input: string;
+  Error: string;
+  Seconds: number;
+  SampleRate: number;
+  Channels: number;
+  Passes: AnalyzePass[];
+  Noise?: AnalyzeNoise[] | null;
+  Aircraft?: AnalyzeSound[] | null;
+  Lines: AnalyzeLine[];
+  MainsHz: number;
+  MainsExcessDB: number;
+  Below40DB: number;
+  Low60to250DB: number;
+  AboveSpeechDB: number;
+  Stereo: boolean;
+  StereoIdentical: boolean;
+  Correlation: number;
+  LevelDiffDB: number;
+  LagSpreadUS: number;
+  Spectrum?: AnalyzeSpectrum;
+  Spectrogram?: AnalyzeSpectrogram;
+}
+
+/** Where the window can play a local file from. */
+export interface MediaPreview {
+  URL: string;
+  Video: boolean;
+}
+
+export interface Bridge {
+  SelectFiles: () => Promise<FileItem[]>;
+  AddFiles: () => Promise<FileItem[]>;
+  ClearFiles: () => Promise<void>;
+  RemoveFile: (index: number) => Promise<FileItem[]>;
+  SelectFileOutput: (index: number, preferDoppler: boolean) => Promise<string>;
+  ClearFileOutput: (index: number) => Promise<void>;
+  SelectInput: () => Promise<string>;
+  SelectOutput: (preferDoppler: boolean) => Promise<string>;
+  Process: (mode: string, strategy: string) => Promise<string>;
+  Run: (req: RunRequest) => Promise<RunResult>;
+  RunFile: (index: number, req: RunRequest) => Promise<RunResult>;
+  AnalyzePath: (path: string) => Promise<AnalyzeResult>;
+  PreviewMedia: (path: string) => Promise<MediaPreview>;
+  SelectScrubInputs: () => Promise<string[]>;
+  Scrub: (inspectOnly: boolean, dropOrientation: boolean) => Promise<ScrubResult[]>;
+  ScrubFile: (index: number, keepOrientation: boolean) => Promise<ScrubResult>;
+  Cancel: () => Promise<void>;
+  ListHistory: () => Promise<HistoryEntry[]>;
+  ClearHistory: () => Promise<void>;
+  DeleteHistory: (id: string) => Promise<void>;
+  RevealPath: (path: string) => Promise<void>;
+  ReuseInput: (path: string) => Promise<void>;
+  Doctor: () => Promise<DoctorReport>;
+  ExportLogs: () => Promise<string>;
+  ReadLogs: () => Promise<string>;
+  RevealLogDir: () => Promise<void>;
+  GetLogPolicy: () => Promise<LogPolicy>;
+  SetLogPolicy: (policy: Pick<LogPolicy, "RetainDays" | "MaxTotalMB">) => Promise<LogPolicy>;
+  PurgeLogs: () => Promise<void>;
+  GetVersion: () => Promise<string>;
+  Platform: () => Promise<string>;
+  LogDir: () => Promise<string>;
+}
+
+export interface LogPolicy {
+  RetainDays: number;
+  MaxTotalMB: number;
+  MaxDays: number;
+  MaxMB: number;
+  MinDays: number;
+  MinMB: number;
+}
+
+declare global {
+  interface Window {
+    go?: {
+      desktop?: {
+        Service?: Bridge;
+      };
+    };
+    runtime?: {
+      EventsOn: <T = unknown>(
+        event: string,
+        callback: (data: T) => void,
+      ) => () => void;
+    };
+  }
+}
+
+export {};

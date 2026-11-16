@@ -1,0 +1,172 @@
+@use "mixins" as *;
+
+// html font-size is the single scale knob: every rem follows the window width.
+// 14px at the 1100px launch width, growing to 17px on large displays.
+html {
+  font-size: clamp(14px, 0.4vw + 9.6px, 17px);
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--n-font-body);
+  line-height: var(--n-leading-body);
+  background: var(--n-canvas);
+  color: var(--n-fg);
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  font-size: var(--n-text-md);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+.shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  background: var(--n-canvas);
+}
+
+.topbar {
+  position: relative;
+  z-index: calc(var(--n-z-content) + 1);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--n-space-6);
+  padding: var(--n-space-6) var(--n-inset) var(--n-space-5);
+  background: var(--n-canvas);
+  border-bottom: var(--n-line) solid var(--n-border);
+}
+
+.brand {
+  display: grid;
+  gap: var(--n-space-2);
+  min-width: 0;
+}
+
+.brand-name {
+  position: relative;
+  display: inline-block;
+  font-family: var(--n-font-display);
+  font-size: var(--n-text-4xl);
+  font-weight: var(--n-weight-bold);
+  letter-spacing: var(--n-tracking-display);
+  line-height: 0.95;
+  color: var(--n-fg);
+}
+
+.brand-name::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0.08em;
+  width: 2.4rem;
+  height: 0.14em;
+  background: var(--n-accent);
+  pointer-events: none;
+}
+
+.brand-tag {
+  max-width: 22rem;
+  color: var(--n-muted);
+  font-size: var(--n-text-sm);
+  line-height: var(--n-leading-snug);
+}
+
+.topnav {
+  display: flex;
+  align-items: center;
+  gap: var(--n-space-1);
+  padding-bottom: 0.2rem;
+}
+
+.nav-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--n-space-2);
+  min-height: 2.25rem;
+  padding: 0 var(--n-space-3);
+  border: 0;
+  border-radius: var(--n-radius-md);
+  background: transparent;
+  color: var(--n-muted);
+  font: inherit;
+  font-size: var(--n-text-sm);
+  font-weight: var(--n-weight-medium);
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background var(--n-motion-base) var(--n-ease),
+    color var(--n-motion-base) var(--n-ease);
+}
+
+.nav-item ion-icon {
+  flex: 0 0 auto;
+  font-size: 1rem;
+  pointer-events: none;
+}
+
+.nav-item:hover {
+  color: var(--n-fg);
+  background: var(--n-surface-hover);
+}
+
+.nav-item.active {
+  color: var(--n-selected-text);
+  background: var(--n-selected);
+  font-weight: var(--n-weight-semibold);
+}
+
+.nav-item:focus-visible {
+  @include focus-ring;
+}
+
+.main {
+  position: relative;
+  z-index: var(--n-z-content);
+  flex: 1;
+  min-height: 0;
+  padding: var(--n-space-6) var(--n-inset) var(--n-space-8);
+  overflow-y: auto;
+  background: var(--n-canvas);
+  animation: n-canvas-in var(--n-motion-base) var(--n-ease) both;
+}
+
+@keyframes n-canvas-in {
+  from {
+    opacity: 0.85;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 720px) {
+  .topbar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--n-space-4);
+    padding: var(--n-space-5);
+  }
+
+  .brand-name {
+    font-size: var(--n-text-3xl);
+  }
+
+  .main {
+    padding: var(--n-space-5);
+  }
+
+  .brand-tag {
+    max-width: none;
+  }
+}

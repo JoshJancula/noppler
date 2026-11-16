@@ -1,0 +1,1431 @@
+<section class="page">
+  <header class="page-header process-header">
+    <div class="process-header-copy">
+      <h1>{{ "process.title" | translate }}</h1>
+      <p class="lead">{{ (anyReplaceOriginal() ? "process.claim_replace" : "process.claim") | translate }}</p>
+    </div>
+    <ion-button
+      type="button"
+      fill="clear"
+      class="process-history-open"
+      (click)="openHistory()"
+      [attr.aria-label]="'history.open' | translate"
+    >
+      <ion-icon slot="start" name="time-outline" aria-hidden="true"></ion-icon>
+      {{ "history.open" | translate }}
+    </ion-button>
+  </header>
+
+  @if (view() === "form") {
+    <div class="panel">
+      <section class="sc-step" aria-labelledby="proc-files-label">
+        <div class="sc-step-head">
+          <span class="sc-step-num" aria-hidden="true">1</span>
+          <h2 class="section-title" id="proc-files-label">{{ "scrub.step.files" | translate }}</h2>
+        </div>
+
+        @if (!files().length) {
+          <button type="button" class="sc-drop" [disabled]="busy()" (click)="chooseFiles()">
+            <ion-icon name="cloud-upload-outline" aria-hidden="true"></ion-icon>
+            <span class="sc-drop-title">{{ "scrub.pick" | translate }}</span>
+            <span class="sc-drop-help">{{ "scrub.pick_help" | translate }}</span>
+          </button>
+        } @else {
+          <div class="sc-files-panel">
+            <ul class="sc-files sc-file-rows">
+              @for (f of files(); track f.Input; let i = $index) {
+                <li class="sc-file-row">
+                  <div class="sc-file-main">
+                    <span class="sc-ext">{{ ext(f.Input) }}</span>
+                    <span class="sc-name" [attr.title]="f.Input">{{ basename(f.Input) }}</span>
+                  <ion-button
+                    type="button"
+                    fill="clear"
+                    color="danger"
+                    class="sc-file-remove"
+                    [disabled]="busy()"
+                    (click)="removeFile(i)"
+                    [attr.aria-label]="'scrub.remove_file' | translate"
+                  >
+                    <ion-icon slot="icon-only" name="trash-outline" aria-hidden="true"></ion-icon>
+                  </ion-button>
+                  </div>
+                  @if (showFileOutputs()) {
+                    <div class="sc-file-out">
+                      <div class="sc-file-out-head">
+                        @if (!f.ReplaceOriginal) {
+                          <span class="field-label">{{ "process.output" | translate }}</span>
+                        }
+                        <label class="sc-replace-beside" [class.sc-replace-on]="!!f.ReplaceOriginal">
+                          <span class="sc-replace-beside-copy">
+                            <span class="sc-replace-beside-title">{{ "process.replace_original" | translate }}</span>
+                            <span
+                              class="sc-replace-beside-help"
+                              [class.sc-note-warn]="!!f.ReplaceOriginal"
+                              [attr.role]="f.ReplaceOriginal ? 'status' : null"
+                            >
+                              {{
+                                (f.ReplaceOriginal
+                                  ? "process.replace_original_warn"
+                                  : "process.replace_original_help"
+                                ) | translate
+                              }}
+                            </span>
+                          </span>
+                          <ion-toggle
+                            [checked]="!!f.ReplaceOriginal"
+                            [disabled]="busy()"
+                            [attr.aria-label]="'process.replace_original' | translate"
+                            (ionChange)="setFileReplace(i, $any($event).detail.checked)"
+                          />
+                        </label>
+                      </div>
+                      @if (!f.ReplaceOriginal) {
+                        <div class="path-field">
+                          <input
+                            class="path-field-input"
+                            type="text"
+                            [value]="f.Output"
+                            [attr.placeholder]="defaultOutputHint(f.Input)"
+                            readonly
+                          />
+                          <button
+                            type="button"
+                            class="path-field-action"
+                            [disabled]="busy()"
+                            (click)="chooseFileOutput(i)"
+                          >
+                            <ion-icon name="folder-outline" aria-hidden="true"></ion-icon>
+                            {{ "process.change_output" | translate }}
+                          </button>
+                          @if (f.Output) {
+                            <button
+                              type="button"
+                              class="path-field-action path-field-clear"
+                              [disabled]="busy()"
+                              (click)="clearFileOutput(i)"
+                              [attr.aria-label]="'process.output_reset' | translate"
+                            >
+                              <ion-icon name="close-outline" aria-hidden="true"></ion-icon>
+                            </button>
+                          }
+                        </div>
+                      }
+                    </div>
+                  }
+                </li>
+              }
+            </ul>
+            <div class="sc-card-actions">
+              <span class="sc-chip">{{ "scrub.selected" | translate: { count: files().length } }}</span>
+              <ion-button type="button" fill="clear" [disabled]="busy()" (click)="addMoreFiles()">
+                <ion-icon slot="start" name="add-outline" aria-hidden="true"></ion-icon>
+                {{ "scrub.pick_more" | translate }}
+              </ion-button>
+              <ion-button type="button" fill="clear" color="danger" [disabled]="busy()" (click)="clearFiles()">
+                <ion-icon slot="start" name="trash-outline" aria-hidden="true"></ion-icon>
+                {{ "scrub.clear" | translate }}
+              </ion-button>
+              @if (showReplaceAll()) {
+                <label
+                  class="sc-replace-all"
+                  [attr.title]="'process.replace_all_help' | translate"
+                >
+                  <span class="sc-replace-all-label">{{ "process.replace_all" | translate }}</span>
+                  <ion-toggle
+                    [checked]="allReplaceOriginal()"
+                    [disabled]="busy()"
+                    [attr.aria-label]="'process.replace_all' | translate"
+                    [attr.aria-description]="'process.replace_all_help' | translate"
+                    (ionChange)="setReplaceAll($any($event).detail.checked)"
+                  />
+                </label>
+              }
+            </div>
+            @if (showOutputNote()) {
+              <p class="sc-note">{{ "process.output_per_file_note" | translate }}</p>
+            }
+          </div>
+        }
+      </section>
+
+      @if (files().length) {
+        <section class="sc-step" aria-labelledby="proc-actions-label">
+          <div class="sc-step-head">
+            <span class="sc-step-num" aria-hidden="true">2</span>
+            <h2 class="section-title" id="proc-actions-label">{{ "process.step.actions" | translate }}</h2>
+          </div>
+
+          <div class="proc-actions-grid" role="group" [attr.aria-labelledby]="'proc-actions-label'">
+            <button
+              type="button"
+              class="mode-option"
+              role="checkbox"
+              [attr.aria-checked]="inspect()"
+              [class.active]="inspect()"
+              [disabled]="busy()"
+              (click)="toggleInspect()"
+            >
+              <span class="mode-mark" aria-hidden="true"></span>
+              <span class="mode-copy">
+                <span class="choice-title">
+                  <ion-icon name="search-outline" aria-hidden="true"></ion-icon>
+                  {{ "process.action.inspect" | translate }}
+                </span>
+                <span class="choice-help">{{ "process.action.inspect_help" | translate }}</span>
+              </span>
+            </button>
+
+            <button
+              type="button"
+              class="mode-option"
+              role="checkbox"
+              [attr.aria-checked]="scrub()"
+              [class.active]="scrub()"
+              [disabled]="busy()"
+              (click)="toggleScrub()"
+            >
+              <span class="mode-mark" aria-hidden="true"></span>
+              <span class="mode-copy">
+                <span class="choice-title">
+                  <ion-icon name="brush-outline" aria-hidden="true"></ion-icon>
+                  {{ "process.action.scrub" | translate }}
+                </span>
+                <span class="choice-help">{{ "process.action.scrub_help" | translate }}</span>
+              </span>
+            </button>
+
+            <button
+              type="button"
+              class="mode-option"
+              role="checkbox"
+              [attr.aria-checked]="doppler()"
+              [class.active]="doppler()"
+              [attr.aria-disabled]="!dopplerAllowed()"
+              [disabled]="busy() || !dopplerAllowed()"
+              (click)="toggleDoppler()"
+            >
+              <span class="mode-mark" aria-hidden="true"></span>
+              <span class="mode-copy">
+                <span class="choice-title">
+                  <ion-icon name="pulse-outline" aria-hidden="true"></ion-icon>
+                  {{ "process.action.doppler" | translate }}
+                </span>
+                <span class="choice-help">
+                  @if (dopplerBlockedReason()) {
+                    {{ dopplerBlockedReason() | translate }}
+                  } @else {
+                    {{ "process.action.doppler_help" | translate }}
+                  }
+                </span>
+              </span>
+            </button>
+
+            <button
+              type="button"
+              class="mode-option"
+              role="checkbox"
+              [attr.aria-checked]="analyze()"
+              [class.active]="analyze()"
+              [attr.aria-disabled]="!analyzeAllowed()"
+              [disabled]="busy() || !analyzeAllowed()"
+              (click)="toggleAnalyze()"
+            >
+              <span class="mode-mark" aria-hidden="true"></span>
+              <span class="mode-copy">
+                <span class="choice-title">
+                  <ion-icon name="analytics-outline" aria-hidden="true"></ion-icon>
+                  {{ "process.action.analyze" | translate }}
+                </span>
+                <span class="choice-help">
+                  @if (analyzeBlockedReason()) {
+                    {{ analyzeBlockedReason() | translate }}
+                  } @else {
+                    {{ "process.action.analyze_help" | translate }}
+                  }
+                </span>
+              </span>
+            </button>
+          </div>
+        </section>
+      }
+
+      @if (showOptions()) {
+        <section class="sc-step" aria-labelledby="proc-options-label">
+          <div class="sc-step-head">
+            <span class="sc-step-num" aria-hidden="true">3</span>
+            <h2 class="section-title" id="proc-options-label">{{ "scrub.step.options" | translate }}</h2>
+          </div>
+
+          <div class="proc-options-stack">
+            @if (showOrientation()) {
+              <button
+                type="button"
+                class="sc-switch"
+                role="switch"
+                [attr.aria-checked]="keepOrientation()"
+                [disabled]="busy()"
+                (click)="keepOrientation.set(!keepOrientation())"
+              >
+                <span class="sc-track" aria-hidden="true"></span>
+                <span class="mode-copy">
+                  <span class="choice-title">{{ "scrub.keep_orientation" | translate }}</span>
+                  <span class="choice-help">{{ "scrub.keep_orientation_help" | translate }}</span>
+                </span>
+              </button>
+            }
+
+            @if (doppler()) {
+              <div class="proc-option-block">
+                <section class="section" aria-labelledby="process-mode-label">
+                  <h3 class="section-title" id="process-mode-label">{{ "process.mode" | translate }}</h3>
+                  <div class="proc-mode-grid" role="radiogroup" [attr.aria-labelledby]="'process-mode-label'">
+                    <button
+                      type="button"
+                      class="mode-option"
+                      role="radio"
+                      [attr.aria-checked]="mode() === 'strip'"
+                      [class.active]="mode() === 'strip'"
+                      [disabled]="busy()"
+                      (click)="mode.set('strip')"
+                    >
+                      <span class="mode-mark" aria-hidden="true"></span>
+                      <span class="mode-copy">
+                        <span class="choice-title">{{ "process.mode.strip" | translate }}</span>
+                        <span class="choice-help">{{ "process.mode.strip_help" | translate }}</span>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      class="mode-option"
+                      role="radio"
+                      [attr.aria-checked]="mode() === 'destroy'"
+                      [class.active]="mode() === 'destroy'"
+                      [disabled]="busy()"
+                      (click)="mode.set('destroy')"
+                    >
+                      <span class="mode-mark" aria-hidden="true"></span>
+                      <span class="mode-copy">
+                        <span class="choice-title">{{ "process.mode.destroy" | translate }}</span>
+                        <span class="choice-help">{{ "process.mode.destroy_help" | translate }}</span>
+                      </span>
+                    </button>
+                  </div>
+                </section>
+
+                @if (mode() === "destroy") {
+                  <section class="section proc-strategy" aria-labelledby="process-strategy-label">
+                    <h3 class="section-title" id="process-strategy-label">{{ "process.strategy" | translate }}</h3>
+                    <div class="proc-mode-grid" role="radiogroup" [attr.aria-labelledby]="'process-strategy-label'">
+                      <button
+                        type="button"
+                        class="mode-option"
+                        role="radio"
+                        [attr.aria-checked]="strategy() === 'noise'"
+                        [class.active]="strategy() === 'noise'"
+                        [disabled]="busy()"
+                        (click)="strategy.set('noise')"
+                      >
+                        <span class="mode-mark" aria-hidden="true"></span>
+                        <span class="mode-copy">
+                          <span class="choice-title">
+                            <ion-icon name="pulse-outline" aria-hidden="true"></ion-icon>
+                            {{ "process.strategy.noise" | translate }}
+                          </span>
+                          <span class="choice-help">{{ "process.strategy.noise_help" | translate }}</span>
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        class="mode-option"
+                        role="radio"
+                        [attr.aria-checked]="strategy() === 'warp'"
+                        [class.active]="strategy() === 'warp'"
+                        [disabled]="busy()"
+                        (click)="strategy.set('warp')"
+                      >
+                        <span class="mode-mark" aria-hidden="true"></span>
+                        <span class="mode-copy">
+                          <span class="choice-title">
+                            <ion-icon name="swap-horizontal-outline" aria-hidden="true"></ion-icon>
+                            {{ "process.strategy.warp" | translate }}
+                          </span>
+                          <span class="choice-help">{{ "process.strategy.warp_help" | translate }}</span>
+                        </span>
+                      </button>
+                    </div>
+                  </section>
+
+                  <section class="section proc-strategy" aria-labelledby="process-strength-label">
+                    <h3 class="section-title" id="process-strength-label">{{ "process.strength" | translate }}</h3>
+                    <div class="proc-mode-grid proc-mode-grid-3" role="radiogroup" [attr.aria-labelledby]="'process-strength-label'">
+                      <button
+                        type="button"
+                        class="mode-option"
+                        role="radio"
+                        [attr.aria-checked]="strength() === 'gentle'"
+                        [class.active]="strength() === 'gentle'"
+                        [disabled]="busy()"
+                        (click)="strength.set('gentle')"
+                      >
+                        <span class="mode-mark" aria-hidden="true"></span>
+                        <span class="mode-copy">
+                          <span class="choice-title">{{ "process.strength.gentle" | translate }}</span>
+                          <span class="choice-help">{{ "process.strength.gentle_help" | translate }}</span>
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        class="mode-option"
+                        role="radio"
+                        [attr.aria-checked]="strength() === 'standard'"
+                        [class.active]="strength() === 'standard'"
+                        [disabled]="busy()"
+                        (click)="strength.set('standard')"
+                      >
+                        <span class="mode-mark" aria-hidden="true"></span>
+                        <span class="mode-copy">
+                          <span class="choice-title">{{ "process.strength.standard" | translate }}</span>
+                          <span class="choice-help">{{ "process.strength.standard_help" | translate }}</span>
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        class="mode-option"
+                        role="radio"
+                        [attr.aria-checked]="strength() === 'strong'"
+                        [class.active]="strength() === 'strong'"
+                        [disabled]="busy()"
+                        (click)="strength.set('strong')"
+                      >
+                        <span class="mode-mark" aria-hidden="true"></span>
+                        <span class="mode-copy">
+                          <span class="choice-title">{{ "process.strength.strong" | translate }}</span>
+                          <span class="choice-help">{{ "process.strength.strong_help" | translate }}</span>
+                        </span>
+                      </button>
+                    </div>
+                  </section>
+                } @else {
+                  <p class="choice-help proc-strategy-none">{{ "process.strategy.none" | translate }}</p>
+                }
+
+                <section class="section proc-audio-options" aria-labelledby="process-audio-options-label">
+                  <h3 class="section-title" id="process-audio-options-label">{{ "process.audio_options" | translate }}</h3>
+                  <div class="proc-mode-grid proc-switch-grid">
+                    <button
+                      type="button"
+                      class="sc-switch"
+                      role="switch"
+                      [attr.aria-checked]="decoy()"
+                      [disabled]="busy()"
+                      (click)="decoy.set(!decoy())"
+                    >
+                      <span class="sc-track" aria-hidden="true"></span>
+                      <span class="mode-copy">
+                        <span class="choice-title">{{ "process.decoy" | translate }}</span>
+                        <span class="choice-help">{{ "process.decoy_help" | translate }}</span>
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      class="sc-switch"
+                      role="switch"
+                      [attr.aria-checked]="mono()"
+                      [disabled]="busy()"
+                      (click)="mono.set(!mono())"
+                    >
+                      <span class="sc-track" aria-hidden="true"></span>
+                      <span class="mode-copy">
+                        <span class="choice-title">{{ "process.mono" | translate }}</span>
+                        <span class="choice-help">{{ "process.mono_help" | translate }}</span>
+                      </span>
+                    </button>
+                  </div>
+                </section>
+              </div>
+            }
+          </div>
+        </section>
+      }
+
+      @if (files().length) {
+        <div class="action-bar action-bar-center">
+          <ion-button type="button" color="primary" [disabled]="!canRun()" (click)="run()">
+            <ion-icon slot="start" name="play-outline" aria-hidden="true"></ion-icon>
+            {{ runLabelKey() | translate }}
+          </ion-button>
+        </div>
+      }
+
+      @if (progress()) {
+        <div class="sc-progress" role="status" aria-live="polite">
+          <ion-progress-bar
+            type="determinate"
+            [value]="progressPercent() / 100"
+            [attr.aria-valuenow]="progressPercent()"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            [attr.aria-label]="progress()"
+          ></ion-progress-bar>
+          <p class="status busy status-center">{{ progress() }}</p>
+          @if (busy()) {
+            <ion-button type="button" fill="clear" color="danger" class="sc-progress-cancel" (click)="cancel()">
+              <ion-icon slot="start" name="close-outline" aria-hidden="true"></ion-icon>
+              {{ "process.cancel" | translate }}
+            </ion-button>
+          }
+        </div>
+      }
+    </div>
+  } @else {
+    <section class="sc-results sc-success" aria-labelledby="sc-results-label">
+      <div class="sc-success-head">
+        <h2 class="section-title" id="sc-results-label">{{ "scrub.results" | translate }}</h2>
+        <div class="sc-summary">
+          @if (successKind() === "analyze") {
+            <p class="sc-summary-main">{{ "analyze.summary" | translate: { files: analyzeResults().length } }}</p>
+          } @else if (successKind() === "inspect" || successKind() === "scrub") {
+            <p class="sc-summary-main">
+              {{
+                successTitleKey()
+                  | translate: { count: scrubSummary().items, files: scrubSummary().files }
+              }}
+            </p>
+          } @else {
+            <p class="sc-summary-main">{{ successTitleKey() | translate }}</p>
+          }
+          @if (scrubSummary().location && successKind() === "inspect") {
+            <span class="sc-pill sc-pill-warn">{{ "scrub.summary.location" | translate: { count: scrubSummary().location } }}</span>
+          }
+          @if (analyzeResults().length && successKind() !== "analyze") {
+            <span class="sc-pill">{{ "analyze.summary" | translate: { files: analyzeResults().length } }}</span>
+          }
+          @if (analyzeFailed()) {
+            <span class="sc-pill sc-pill-bad">{{ "analyze.summary_failed" | translate: { count: analyzeFailed() } }}</span>
+          }
+          @if (scrubSummary().failed) {
+            <span class="sc-pill sc-pill-bad">{{ "scrub.summary.failed" | translate: { count: scrubSummary().failed } }}</span>
+          }
+          @if (scrubSummary().scrubbed && successKind() === "inspect") {
+            <span class="sc-pill sc-pill-ok">{{ "scrub.summary.scrubbed" | translate: { count: scrubSummary().scrubbed } }}</span>
+          }
+        </div>
+      </div>
+
+      <div class="action-bar action-bar-center sc-results-actions">
+        <ion-button
+          type="button"
+          fill="clear"
+          color="tertiary"
+          class="n-btn-more"
+          [disabled]="busy()"
+          (click)="processMore()"
+        >
+          <ion-icon slot="start" name="add-outline" aria-hidden="true"></ion-icon>
+          {{ "process.more" | translate }}
+        </ion-button>
+        @if (showScrubAll()) {
+          <ion-button
+            type="button"
+            fill="clear"
+            color="tertiary"
+            class="n-btn-tone-scrub"
+            [disabled]="busy()"
+            (click)="scrubAllPending()"
+          >
+            <ion-icon slot="start" name="brush-outline" aria-hidden="true"></ion-icon>
+            {{ "scrub.from_check" | translate }}
+          </ion-button>
+        }
+      </div>
+
+      @if (progress()) {
+        <div class="sc-progress" role="status" aria-live="polite">
+          <ion-progress-bar
+            type="determinate"
+            [value]="progressPercent() / 100"
+            [attr.aria-valuenow]="progressPercent()"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            [attr.aria-label]="progress()"
+          ></ion-progress-bar>
+          <p class="status busy status-center">{{ progress() }}</p>
+          @if (busy()) {
+            <ion-button type="button" fill="clear" color="danger" class="sc-progress-cancel" (click)="cancel()">
+              <ion-icon slot="start" name="close-outline" aria-hidden="true"></ion-icon>
+              {{ "process.cancel" | translate }}
+            </ion-button>
+          }
+        </div>
+      }
+
+      @if ((successKind() === "doppler" || successKind() === "both") && !scrubResults().length) {
+        @for (c of comparisons(); track c.Output) {
+          <article class="sc-card">
+            <div class="sc-card-head">
+              <div class="sc-card-title">
+                <span class="sc-ext">{{ ext(c.Output) }}</span>
+                <span class="sc-name" [attr.title]="c.Output">{{ basename(c.Output) }}</span>
+                <div class="sc-card-badges">
+                  <span class="sc-pill sc-pill-ok">
+                    <ion-icon name="checkmark-outline" aria-hidden="true"></ion-icon>
+                    {{ "process.badge.processed" | translate }}
+                  </span>
+                </div>
+              </div>
+              <div class="sc-card-actions">
+                <ion-button type="button" fill="clear" (click)="reveal(c.Output)">
+                  <ion-icon slot="start" name="folder-open-outline" aria-hidden="true"></ion-icon>
+                  {{ "scrub.open_file" | translate }}
+                </ion-button>
+                <ion-button
+                  type="button"
+                  fill="clear"
+                  color="medium"
+                  [attr.aria-expanded]="isOpen(c.Output)"
+                  (click)="toggleCard(c.Output)"
+                >
+                  <ion-icon
+                    slot="start"
+                    [name]="isOpen(c.Output) ? 'chevron-up-outline' : 'chevron-down-outline'"
+                    aria-hidden="true"
+                  ></ion-icon>
+                  {{ (isOpen(c.Output) ? "card.hide_details" : "card.show_details") | translate }}
+                </ion-button>
+              </div>
+            </div>
+            <p class="sc-note">{{ c.Output }}</p>
+            @if (isOpen(c.Output)) {
+              <section class="an-merged" aria-label="{{ 'analyze.section.title' | translate }}">
+                <h3 class="sc-group-title an-merged-title">
+                  <ion-icon name="analytics-outline" aria-hidden="true"></ion-icon>
+                  {{ "analyze.section.title" | translate }}
+                </h3>
+                <ng-container *ngTemplateOutlet="compareBody; context: { $implicit: c }" />
+              </section>
+            }
+          </article>
+        }
+      }
+
+      @for (a of unpairedAnalyses(); track a.Input) {
+        <article class="sc-card">
+          <div class="sc-card-head">
+            <div class="sc-card-title">
+              <span class="sc-ext">{{ ext(a.Input) }}</span>
+              <span class="sc-name" [attr.title]="a.Input">{{ basename(a.Input) }}</span>
+              @if (!a.Error && (a.Passes.length || a.Noise?.length || a.Aircraft?.length)) {
+                <div class="sc-card-badges">
+                  @if (passCounts(a); as n) {
+                    @if (n.confirmed) {
+                      <span [attr.title]="'analyze.passes_tip' | translate" class="sc-pill sc-pill-bad">
+                        <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon>
+                        {{ "analyze.passes_n" | translate: { count: n.confirmed } }}
+                      </span>
+                    }
+                    @if (n.possible) {
+                      <span [attr.title]="'analyze.passes_possible_tip' | translate" class="sc-pill">{{ "analyze.passes_possible_n" | translate: { count: n.possible } }}</span>
+                    }
+                  }
+                  @if (noiseCounts(a); as m) {
+                    @if (m.swells) {
+                      <span [attr.title]="'analyze.noise_tip' | translate" class="sc-pill sc-pill-bad">
+                        <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon>
+                        {{ "analyze.noise_n" | translate: { count: m.swells } }}
+                      </span>
+                    }
+                    @if (m.rumbles) {
+                      <span [attr.title]="'analyze.rumble_tip' | translate" class="sc-pill">{{ "analyze.rumble_n" | translate: { count: m.rumbles } }}</span>
+                    }
+                  }
+                  @if (a.Aircraft?.length) {
+                    <span [attr.title]="'analyze.aircraft_tip' | translate" class="sc-pill">{{ "analyze.aircraft_n" | translate: { count: a.Aircraft.length } }}</span>
+                  }
+                </div>
+              }
+            </div>
+            <div class="sc-card-actions">
+              @if (!a.Error) {
+                <ion-button
+                  type="button"
+                  fill="clear"
+                  color="secondary"
+                  class="n-btn-tone-doppler"
+                  [disabled]="busy()"
+                  (click)="continueFromCheck(a.Input, { doppler: true })"
+                >
+                  <ion-icon slot="start" name="flash-outline" aria-hidden="true"></ion-icon>
+                  {{ "process.this_file" | translate }}
+                </ion-button>
+              }
+              @if (!a.Error) {
+                <ion-button type="button" fill="clear" (click)="reveal(a.Input)">
+                  <ion-icon slot="start" name="folder-open-outline" aria-hidden="true"></ion-icon>
+                  {{ "scrub.open_file" | translate }}
+                </ion-button>
+              }
+              <ion-button
+                  type="button"
+                  fill="clear"
+                  color="medium"
+                  [attr.aria-expanded]="isOpen(a.Input)"
+                  (click)="toggleCard(a.Input)"
+                >
+                  <ion-icon
+                    slot="start"
+                    [name]="isOpen(a.Input) ? 'chevron-up-outline' : 'chevron-down-outline'"
+                    aria-hidden="true"
+                  ></ion-icon>
+                  {{ (isOpen(a.Input) ? "card.hide_details" : "card.show_details") | translate }}
+                </ion-button>
+            </div>
+          </div>
+          @if (isOpen(a.Input)) {
+          <ng-container *ngTemplateOutlet="analysisBody; context: { $implicit: a }" />
+          }
+        </article>
+      }
+
+      @for (r of scrubResults(); track r.Input) {
+        <article class="sc-card">
+          <div class="sc-card-head">
+            <div class="sc-card-title">
+              <span class="sc-ext">{{ ext(r.Input) }}</span>
+              <span class="sc-name" [attr.title]="r.Input">{{ basename(r.Input) }}</span>
+              <div class="sc-card-badges">
+                @if (isScrubbed(r)) {
+                  <span class="sc-pill sc-pill-ok">
+                    <ion-icon name="checkmark-outline" aria-hidden="true"></ion-icon>
+                    {{ "scrub.badge.scrubbed" | translate }}
+                  </span>
+                }
+                @if (analysisFor(r.Input); as a) {
+                  @if (!a.Error && a.Passes.length) {
+                    @if (passCounts(a); as n) {
+                      @if (n.confirmed) {
+                        <span [attr.title]="'analyze.passes_tip' | translate" class="sc-pill sc-pill-bad">
+                        <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon>
+                        {{ "analyze.passes_n" | translate: { count: n.confirmed } }}
+                      </span>
+                      }
+                      @if (n.possible) {
+                        <span [attr.title]="'analyze.passes_possible_tip' | translate" class="sc-pill">{{ "analyze.passes_possible_n" | translate: { count: n.possible } }}</span>
+                      }
+                    }
+                  }
+                  @if (!a.Error && a.Noise?.length) {
+                    @if (noiseCounts(a); as m) {
+                      @if (m.swells) {
+                        <span [attr.title]="'analyze.noise_tip' | translate" class="sc-pill sc-pill-bad">
+                          <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon>
+                          {{ "analyze.noise_n" | translate: { count: m.swells } }}
+                        </span>
+                      }
+                      @if (m.rumbles) {
+                        <span [attr.title]="'analyze.rumble_tip' | translate" class="sc-pill">{{ "analyze.rumble_n" | translate: { count: m.rumbles } }}</span>
+                      }
+                    }
+                  }
+                  @if (!a.Error && a.Aircraft?.length) {
+                    <span [attr.title]="'analyze.aircraft_tip' | translate" class="sc-pill">{{ "analyze.aircraft_n" | translate: { count: a.Aircraft.length } }}</span>
+                  }
+                }
+                @if (successKind() === "doppler" || successKind() === "both") {
+                  <span class="sc-pill sc-pill-ok">
+                    <ion-icon name="checkmark-outline" aria-hidden="true"></ion-icon>
+                    {{ "process.badge.processed" | translate }}
+                  </span>
+                }
+                @if (r.Verified) {
+                  <span class="sc-pill sc-pill-ok">
+                    <ion-icon name="checkmark-outline" aria-hidden="true"></ion-icon>
+                    {{ "scrub.verified" | translate }}
+                  </span>
+                }
+              </div>
+            </div>
+            <div class="sc-card-actions">
+              @if (canCopyReport(r)) {
+                <ion-button
+                  type="button"
+                  fill="clear"
+                  color="dark"
+                  (click)="copyMetadataJSON(r)"
+                >
+                  <ion-icon slot="start" name="code-slash-outline" aria-hidden="true"></ion-icon>
+                  {{ "scrub.copy_json" | translate }}
+                </ion-button>
+              }
+              @if (canScrubResult(r)) {
+                <ion-button
+                  type="button"
+                  fill="clear"
+                  color="tertiary"
+                  class="n-btn-tone-scrub"
+                  [disabled]="busy()"
+                  (click)="continueFromCheck(r.Input, { scrub: true })"
+                >
+                  <ion-icon slot="start" name="brush-outline" aria-hidden="true"></ion-icon>
+                  {{ "scrub.this_file" | translate }}
+                </ion-button>
+              }
+              @if (canProcessResult(r)) {
+                <ion-button
+                  type="button"
+                  fill="clear"
+                  color="secondary"
+                  class="n-btn-tone-doppler"
+                  [disabled]="busy()"
+                  (click)="continueFromCheck(r.Input, { doppler: true })"
+                >
+                  <ion-icon slot="start" name="flash-outline" aria-hidden="true"></ion-icon>
+                  {{ "process.this_file" | translate }}
+                </ion-button>
+              }
+              @if (canScrubResult(r) && canProcessResult(r)) {
+                <ion-button
+                  type="button"
+                  fill="clear"
+                  color="primary"
+                  class="n-btn-tone-combo"
+                  [disabled]="busy()"
+                  (click)="continueFromCheck(r.Input, { scrub: true, doppler: true })"
+                >
+                  <ion-icon slot="start" name="layers-outline" aria-hidden="true"></ion-icon>
+                  {{ "process.run.scrub_doppler" | translate }}
+                </ion-button>
+              }
+              @if (!r.Error && openTarget(r)) {
+                <ion-button type="button" fill="clear" (click)="reveal(openTarget(r))">
+                  <ion-icon slot="start" name="folder-open-outline" aria-hidden="true"></ion-icon>
+                  {{ "scrub.open_file" | translate }}
+                </ion-button>
+              }
+              <ion-button
+                  type="button"
+                  fill="clear"
+                  color="medium"
+                  [attr.aria-expanded]="isOpen(r.Input)"
+                  (click)="toggleCard(r.Input)"
+                >
+                  <ion-icon
+                    slot="start"
+                    [name]="isOpen(r.Input) ? 'chevron-up-outline' : 'chevron-down-outline'"
+                    aria-hidden="true"
+                  ></ion-icon>
+                  {{ (isOpen(r.Input) ? "card.hide_details" : "card.show_details") | translate }}
+                </ion-button>
+            </div>
+          </div>
+          @if (isOpen(r.Input)) {
+
+          @if (r.Error) {
+            <p class="sc-error">
+              <span class="sc-pill sc-pill-bad">{{ "scrub.failed" | translate }}</span>
+              {{ r.Error }}
+            </p>
+          } @else {
+            <div class="sc-chips" [class.sc-chips-scrubbed]="reportScrubbed(r)">
+              <span class="sc-chip">{{ summaryKey(r) | translate: { count: itemCount(r) } }}</span>
+              @for (g of groups(r); track g.Category) {
+                <span class="sc-chip" [class.sc-chip-location]="g.Category === 'location'">
+                  <span class="sc-dot" aria-hidden="true"></span>
+                  {{ "scrub.category." + g.Category | translate }} {{ g.Items.length }}
+                </span>
+              }
+            </div>
+
+            @if (openTarget(r)) {
+              <div class="sc-output-link">
+                <span class="field-label">{{ "process.output" | translate }}</span>
+                <ion-button type="button" fill="clear" (click)="reveal(openTarget(r))">
+                  <ion-icon slot="start" name="folder-open-outline" aria-hidden="true"></ion-icon>
+                  {{ basename(openTarget(r)) }}
+                </ion-button>
+              </div>
+            }
+
+            @if (showReport(r)) {
+              <div
+                class="sc-details"
+                [class.sc-scrubbed-report]="reportScrubbed(r)"
+                [class.sc-strike-on]="reportScrubbed(r) && strikeRemoved()"
+              >
+                @if (reportScrubbed(r)) {
+                  <p class="sc-scrubbed-banner">
+                    <span>{{ "scrub.report_removed" | translate }}</span>
+                    <ion-button
+                      type="button"
+                      fill="clear"
+                      class="sc-strike-toggle"
+                      (click)="toggleStrikeRemoved()"
+                      [attr.aria-pressed]="strikeRemoved()"
+                      [attr.aria-label]="
+                        (strikeRemoved() ? 'scrub.strike_reveal' : 'scrub.strike_mark') | translate
+                      "
+                    >
+                      <ion-icon
+                        slot="icon-only"
+                        [name]="strikeRemoved() ? 'eye-off-outline' : 'eye-outline'"
+                        aria-hidden="true"
+                      ></ion-icon>
+                    </ion-button>
+                  </p>
+                }
+                @for (g of groups(r); track g.Category) {
+                  <section class="sc-group">
+                    <h3 class="sc-group-title">{{ "scrub.category." + g.Category | translate }}</h3>
+                    <dl class="sc-rows">
+                      @for (it of g.Items; track it.Label) {
+                        <dt>{{ it.Label }}</dt>
+                        <dd>
+                          @if (it.Value) {
+                            <span class="sc-value">{{ it.Value }}</span>
+                          } @else {
+                            <span class="sc-empty">{{ "scrub.no_value" | translate }}</span>
+                          }
+                        </dd>
+                      }
+                    </dl>
+                  </section>
+                }
+                @if (!reportScrubbed(r)) {
+                  <p class="sc-note">{{ "scrub.values_private" | translate }}</p>
+                }
+              </div>
+            }
+          }
+          @if (comparisonFor(r.Input); as c) {
+            <section class="an-merged" aria-label="{{ 'analyze.section.title' | translate }}">
+              <h3 class="sc-group-title an-merged-title">
+                <ion-icon name="analytics-outline" aria-hidden="true"></ion-icon>
+                {{ "analyze.section.title" | translate }}
+              </h3>
+              <ng-container *ngTemplateOutlet="compareBody; context: { $implicit: c }" />
+            </section>
+          } @else if (analysisFor(r.Input); as a) {
+            <section class="an-merged" aria-label="{{ 'analyze.section.title' | translate }}">
+              <h3 class="sc-group-title an-merged-title">
+                <ion-icon name="analytics-outline" aria-hidden="true"></ion-icon>
+                {{ "analyze.section.title" | translate }}
+              </h3>
+              <ng-container *ngTemplateOutlet="analysisBody; context: { $implicit: a }" />
+            </section>
+          }
+          }
+        </article>
+      }
+
+      <ng-template #compareBody let-c>
+        <ion-segment
+          class="an-compare"
+          [value]="side(c.Input)"
+          (ionChange)="setSide(c.Input, $event.detail.value)"
+          [attr.aria-label]="'analyze.compare.label' | translate"
+        >
+          <ion-segment-button value="before">
+            <ion-label>{{ "analyze.compare.before" | translate }}</ion-label>
+          </ion-segment-button>
+          <ion-segment-button value="after">
+            <ion-label>{{ "analyze.compare.after" | translate }}</ion-label>
+          </ion-segment-button>
+        </ion-segment>
+        <p class="an-help">
+          {{ (side(c.Input) === "after" ? "analyze.compare.after_help" : "analyze.compare.before_help") | translate }}
+        </p>
+        <ng-container
+          *ngTemplateOutlet="analysisBody; context: { $implicit: side(c.Input) === 'after' ? c.After : c.Before }"
+        />
+      </ng-template>
+
+      <ng-template #analysisBody let-a>
+          @if (a.Error) {
+            <p class="sc-error">
+              <span class="sc-pill sc-pill-bad">{{ "scrub.failed" | translate }}</span>
+              {{ a.Error }}
+            </p>
+          } @else {
+            <div class="sc-details an-details">
+              <section class="sc-group an-summary" aria-labelledby="an-summary-title">
+                <h3 class="sc-group-title" id="an-summary-title">{{ "analyze.summary_title" | translate }}</h3>
+                <ul class="an-takeaways">
+                  @for (t of takeaways(a); track t.text) {
+                    <li [class.an-take-warn]="t.warn">
+                      <ion-icon [name]="t.warn ? 'alert-circle-outline' : 'checkmark-circle-outline'" aria-hidden="true"></ion-icon>
+                      <span>{{ t.text }}</span>
+                    </li>
+                  }
+                </ul>
+              </section>
+
+              <app-audio-charts class="an-charts" [analysis]="a" />
+
+              <section class="sc-group">
+                <div class="an-section-head">
+                  <h3 class="sc-group-title">
+                    {{ "analyze.section.noise" | translate }}
+                    <ion-button
+                      type="button"
+                      fill="clear"
+                      color="medium"
+                      class="an-info-btn"
+                      [id]="infoTriggerId(a.Input, 'noise')"
+                      [attr.aria-label]="'analyze.section.help_label' | translate: { section: ('analyze.section.noise' | translate) }"
+                    >
+                      <ion-icon slot="icon-only" name="information-circle-outline" aria-hidden="true"></ion-icon>
+                    </ion-button>
+                  </h3>
+                  <div class="an-section-meta">
+                    @if (a.Noise?.length) {
+                      <span class="an-section-count">{{ "analyze.section.count" | translate: { count: a.Noise?.length } }}</span>
+                      <ion-button
+                        type="button"
+                        fill="clear"
+                        [color]="isSectionOpen(a.Input, 'noise') ? 'danger' : 'medium'"
+                        (click)="toggleSection(a.Input, 'noise')"
+                      >
+                        {{ (isSectionOpen(a.Input, 'noise') ? "card.hide_details" : "card.show_details") | translate }}
+                      </ion-button>
+                    } @else {
+                      <span class="an-section-empty">{{ "analyze.none_found" | translate }}</span>
+                    }
+                  </div>
+                </div>
+                <ion-popover [trigger]="infoTriggerId(a.Input, 'noise')" triggerAction="click" side="bottom" alignment="start">
+                  <ng-template>
+                    <div class="an-popover">
+                      <p>{{ "analyze.section.noise_help" | translate }}</p>
+                    </div>
+                  </ng-template>
+                </ion-popover>
+                @if (a.Noise?.length && isSectionOpen(a.Input, 'noise')) {
+                  <ul class="an-list">
+                    @for (e of a.Noise; track e.PeakSec) {
+                      <li class="an-finding">
+                        <div class="an-finding-body">
+                          <strong class="an-guess">{{ noiseGuess(e) }}</strong>
+                          <span class="an-finding-text">{{ noiseLabel(e) }}</span>
+                        </div>
+                      </li>
+                    }
+                  </ul>
+                }
+              </section>
+
+              <section class="sc-group">
+                <div class="an-section-head">
+                  <h3 class="sc-group-title">
+                    {{ "analyze.section.aircraft" | translate }}
+                    <ion-button
+                      type="button"
+                      fill="clear"
+                      color="medium"
+                      class="an-info-btn"
+                      [id]="infoTriggerId(a.Input, 'aircraft')"
+                      [attr.aria-label]="'analyze.section.help_label' | translate: { section: ('analyze.section.aircraft' | translate) }"
+                    >
+                      <ion-icon slot="icon-only" name="information-circle-outline" aria-hidden="true"></ion-icon>
+                    </ion-button>
+                  </h3>
+                  <div class="an-section-meta">
+                    @if (a.Aircraft?.length) {
+                      <span class="an-section-count">{{ "analyze.section.count" | translate: { count: a.Aircraft?.length } }}</span>
+                      <ion-button
+                        type="button"
+                        fill="clear"
+                        [color]="isSectionOpen(a.Input, 'aircraft') ? 'danger' : 'medium'"
+                        (click)="toggleSection(a.Input, 'aircraft')"
+                      >
+                        {{ (isSectionOpen(a.Input, 'aircraft') ? "card.hide_details" : "card.show_details") | translate }}
+                      </ion-button>
+                    } @else {
+                      <span class="an-section-empty">{{ "analyze.none_found" | translate }}</span>
+                    }
+                  </div>
+                </div>
+                <ion-popover [trigger]="infoTriggerId(a.Input, 'aircraft')" triggerAction="click" side="bottom" alignment="start">
+                  <ng-template>
+                    <div class="an-popover">
+                      <p>{{ "analyze.section.aircraft_help" | translate }}</p>
+                    </div>
+                  </ng-template>
+                </ion-popover>
+                @if (a.Aircraft?.length && isSectionOpen(a.Input, 'aircraft')) {
+                  <ul class="an-list">
+                    @for (s of a.Aircraft; track s.PeakSec) {
+                      <li class="an-finding">
+                        <div class="an-finding-body">
+                          <strong class="an-guess">{{ aircraftGuess(s) }}</strong>
+                          <span class="an-finding-text">{{ aircraftLabel(s) }}</span>
+                        </div>
+                      </li>
+                    }
+                  </ul>
+                }
+              </section>
+
+              <section class="sc-group">
+                <div class="an-section-head">
+                  <h3 class="sc-group-title">
+                    {{ "analyze.section.passes" | translate }}
+                    <ion-button
+                      type="button"
+                      fill="clear"
+                      color="medium"
+                      class="an-info-btn"
+                      [id]="infoTriggerId(a.Input, 'passes')"
+                      [attr.aria-label]="'analyze.section.help_label' | translate: { section: ('analyze.section.passes' | translate) }"
+                    >
+                      <ion-icon slot="icon-only" name="information-circle-outline" aria-hidden="true"></ion-icon>
+                    </ion-button>
+                  </h3>
+                  <div class="an-section-meta">
+                    @if (a.Passes.length) {
+                      <span class="an-section-count">{{ "analyze.section.count" | translate: { count: a.Passes.length } }}</span>
+                      <ion-button
+                        type="button"
+                        fill="clear"
+                        [color]="isSectionOpen(a.Input, 'passes') ? 'danger' : 'medium'"
+                        (click)="toggleSection(a.Input, 'passes')"
+                      >
+                        {{ (isSectionOpen(a.Input, 'passes') ? "card.hide_details" : "card.show_details") | translate }}
+                      </ion-button>
+                    } @else {
+                      <span class="an-section-empty">{{ "analyze.none_found" | translate }}</span>
+                    }
+                  </div>
+                </div>
+                <ion-popover [trigger]="infoTriggerId(a.Input, 'passes')" triggerAction="click" side="bottom" alignment="start">
+                  <ng-template>
+                    <div class="an-popover">
+                      <p>{{ "analyze.section.passes_help" | translate }}</p>
+                    </div>
+                  </ng-template>
+                </ion-popover>
+                @if (a.Passes.length && isSectionOpen(a.Input, 'passes')) {
+                  <ul class="an-list">
+                    @for (p of a.Passes; track p.ClosestSec) {
+                      <li class="an-finding">
+                        <div class="an-finding-body">
+                          <strong class="an-guess">{{ passGuess(p) }}</strong>
+                          <span class="an-finding-text">{{ passLabel(p) }}</span>
+                          <span class="an-finding-meta">{{ passDetail(p) }}</span>
+                          @if (p.DenseComb) {
+                            <span class="an-finding-meta">{{ "analyze.pass_dense" | translate }}</span>
+                          }
+                        </div>
+                      </li>
+                    }
+                  </ul>
+                }
+              </section>
+
+              <section class="sc-group">
+                <div class="an-section-head">
+                  <h3 class="sc-group-title">
+                    {{ "analyze.section.lines" | translate }}
+                    <ion-button
+                      type="button"
+                      fill="clear"
+                      color="medium"
+                      class="an-info-btn"
+                      [id]="infoTriggerId(a.Input, 'lines')"
+                      [attr.aria-label]="'analyze.section.help_label' | translate: { section: ('analyze.section.lines' | translate) }"
+                    >
+                      <ion-icon slot="icon-only" name="information-circle-outline" aria-hidden="true"></ion-icon>
+                    </ion-button>
+                  </h3>
+                  <div class="an-section-meta">
+                    @if (a.Lines.length) {
+                      <span class="an-section-count">{{ "analyze.section.count" | translate: { count: a.Lines.length } }}</span>
+                      <ion-button
+                        type="button"
+                        fill="clear"
+                        [color]="isSectionOpen(a.Input, 'lines') ? 'danger' : 'medium'"
+                        (click)="toggleSection(a.Input, 'lines')"
+                      >
+                        {{ (isSectionOpen(a.Input, 'lines') ? "card.hide_details" : "card.show_details") | translate }}
+                      </ion-button>
+                    } @else {
+                      <span class="an-section-empty">{{ "analyze.lines_none" | translate }}</span>
+                    }
+                  </div>
+                </div>
+                <ion-popover [trigger]="infoTriggerId(a.Input, 'lines')" triggerAction="click" side="bottom" alignment="start">
+                  <ng-template>
+                    <div class="an-popover">
+                      <p>{{ "analyze.section.lines_help" | translate }}</p>
+                    </div>
+                  </ng-template>
+                </ion-popover>
+                @if (a.Lines.length && isSectionOpen(a.Input, 'lines')) {
+                  <ul class="an-list">
+                    @for (l of a.Lines; track l.Hz) {
+                      <li class="an-finding an-finding-line">
+                        <span class="an-finding-hz">{{ "analyze.line_hz" | translate: { hz: lineHz(l) } }}</span>
+                        <span class="an-finding-strength" [attr.data-tone]="lineStrengthKey(l)">{{ lineStrengthKey(l) | translate }}</span>
+                        <span class="an-finding-meta an-finding-db">{{ "analyze.line_db" | translate: { db: lineDb(l) } }}</span>
+                        <span class="an-finding-meta an-finding-when">{{ lineWhen(l) }}</span>
+                      </li>
+                    }
+                  </ul>
+                }
+              </section>
+
+              <section class="sc-group">
+                <div class="an-section-head">
+                  <h3 class="sc-group-title">
+                    {{ "analyze.section.mains" | translate }}
+                    <ion-button
+                      type="button"
+                      fill="clear"
+                      color="medium"
+                      class="an-info-btn"
+                      [id]="infoTriggerId(a.Input, 'mains')"
+                      [attr.aria-label]="'analyze.section.help_label' | translate: { section: ('analyze.section.mains' | translate) }"
+                    >
+                      <ion-icon slot="icon-only" name="information-circle-outline" aria-hidden="true"></ion-icon>
+                    </ion-button>
+                  </h3>
+                  <div class="an-section-meta">
+                    @if (a.MainsHz) {
+                      <span class="an-section-count">{{ "analyze.section.count" | translate: { count: 1 } }}</span>
+                      <ion-button
+                        type="button"
+                        fill="clear"
+                        [color]="isSectionOpen(a.Input, 'mains') ? 'danger' : 'medium'"
+                        (click)="toggleSection(a.Input, 'mains')"
+                      >
+                        {{ (isSectionOpen(a.Input, 'mains') ? "card.hide_details" : "card.show_details") | translate }}
+                      </ion-button>
+                    } @else {
+                      <span class="an-section-empty">{{ "analyze.mains_none" | translate }}</span>
+                    }
+                  </div>
+                </div>
+                <ion-popover [trigger]="infoTriggerId(a.Input, 'mains')" triggerAction="click" side="bottom" alignment="start">
+                  <ng-template>
+                    <div class="an-popover">
+                      <p>{{ "analyze.section.mains_help" | translate }}</p>
+                    </div>
+                  </ng-template>
+                </ion-popover>
+                @if (a.MainsHz && isSectionOpen(a.Input, 'mains')) {
+                  <div class="an-finding an-finding-solo">
+                    <span class="an-finding-hz">{{ a.MainsHz }} Hz</span>
+                    <div class="an-finding-body">
+                      <span class="an-finding-text">{{ "analyze.mains" | translate: { hz: a.MainsHz, db: a.MainsExcessDB.toFixed(1) } }}</span>
+                    </div>
+                  </div>
+                }
+              </section>
+
+              <section class="sc-group">
+                <div class="an-section-head">
+                  <h3 class="sc-group-title">
+                    {{ "analyze.section.bands" | translate }}
+                    <ion-button
+                      type="button"
+                      fill="clear"
+                      color="medium"
+                      class="an-info-btn"
+                      [id]="infoTriggerId(a.Input, 'bands')"
+                      [attr.aria-label]="'analyze.section.help_label' | translate: { section: ('analyze.section.bands' | translate) }"
+                    >
+                      <ion-icon slot="icon-only" name="information-circle-outline" aria-hidden="true"></ion-icon>
+                    </ion-button>
+                  </h3>
+                  <div class="an-section-meta">
+                    <span class="an-section-count">{{ "analyze.section.count" | translate: { count: 3 } }}</span>
+                    <ion-button
+                      type="button"
+                      fill="clear"
+                      [color]="isSectionOpen(a.Input, 'bands') ? 'danger' : 'medium'"
+                      (click)="toggleSection(a.Input, 'bands')"
+                    >
+                      {{ (isSectionOpen(a.Input, 'bands') ? "card.hide_details" : "card.show_details") | translate }}
+                    </ion-button>
+                  </div>
+                </div>
+                <ion-popover [trigger]="infoTriggerId(a.Input, 'bands')" triggerAction="click" side="bottom" alignment="start">
+                  <ng-template>
+                    <div class="an-popover">
+                      <p>{{ "analyze.section.bands_help" | translate }}</p>
+                    </div>
+                  </ng-template>
+                </ion-popover>
+                @if (isSectionOpen(a.Input, 'bands')) {
+                  <dl class="sc-rows an-bands">
+                    <dt>{{ "analyze.band.below40" | translate }}</dt>
+                    <dd><span class="an-amount">{{ bandWords(a.Below40DB) }}</span><span class="an-note">{{ bandLabel(a.Below40DB) }}</span></dd>
+                    <dt>{{ "analyze.band.low" | translate }}</dt>
+                    <dd><span class="an-amount">{{ bandWords(a.Low60to250DB) }}</span><span class="an-note">{{ bandLabel(a.Low60to250DB) }}</span></dd>
+                    <dt>{{ "analyze.band.high" | translate }}</dt>
+                    <dd><span class="an-amount">{{ bandWords(a.AboveSpeechDB) }}</span><span class="an-note">{{ bandLabel(a.AboveSpeechDB) }}</span></dd>
+                  </dl>
+                }
+              </section>
+
+              <section class="sc-group">
+                <h3 class="sc-group-title">{{ "analyze.section.stereo" | translate }}</h3>
+                <p class="an-value">{{ stereoLabel(a) }}</p>
+              </section>
+
+              <p class="sc-note">{{ "analyze.honest" | translate }}</p>
+            </div>
+          }
+      </ng-template>
+
+    </section>
+  }
+
+  <ion-modal
+    class="history-sheet"
+    [isOpen]="historyOpen()"
+    [initialBreakpoint]="1"
+    [breakpoints]="[0, 1]"
+    [expandToScroll]="false"
+    [handle]="false"
+    (didDismiss)="closeHistory()"
+  >
+    <ng-template>
+      <section class="history" aria-labelledby="history-label">
+        <div class="history-head">
+          <h2 class="section-title" id="history-label">{{ "history.title" | translate }}</h2>
+          <div class="history-head-actions">
+            @if (history().length) {
+              <ion-button
+                type="button"
+                fill="clear"
+                color="danger"
+                class="history-clear"
+                (click)="clearHistory()"
+                [attr.aria-label]="'history.clear' | translate"
+              >
+                <ion-icon slot="icon-only" name="nuclear-outline" aria-hidden="true"></ion-icon>
+              </ion-button>
+            }
+            <ion-button
+              type="button"
+              fill="clear"
+              color="medium"
+              class="history-dismiss"
+              (click)="closeHistory()"
+              [attr.aria-label]="'history.dismiss' | translate"
+            >
+              <ion-icon slot="icon-only" name="close-outline" aria-hidden="true"></ion-icon>
+            </ion-button>
+          </div>
+        </div>
+
+        <div class="history-body">
+          @if (!history().length) {
+            <p class="history-empty">{{ "history.empty" | translate }}</p>
+          } @else {
+            <ul class="history-list">
+              @for (entry of history(); track entry.ID) {
+                <li class="history-item">
+                  <div class="history-main">
+                    <span class="history-name">{{ historyName(entry) }}</span>
+                    <span class="history-meta">
+                      {{ actionLabel(entry) }}
+                      ·
+                      {{ kindLabel(entry) }}
+                      ·
+                      {{ whenLabel(entry.FinishedAt) }}
+                    </span>
+                    @if (entry.Action === "analyze") {
+                      <div class="sc-chips history-chips">
+                        <span class="sc-chip">{{ "analyze.history_passes" | translate: { count: entry.Items } }}</span>
+                      </div>
+                    }
+                    @if (historyHasSummary(entry)) {
+                      <div class="sc-chips history-chips">
+                        <span class="sc-chip">
+                          {{
+                            (entry.Action === "scrub" || entry.Action === "both"
+                              ? "scrub.removed_n"
+                              : "scrub.found_n"
+                            ) | translate: { count: entry.Items }
+                          }}
+                        </span>
+                        @if (entry.Location) {
+                          <span class="sc-chip sc-chip-location">
+                            <span class="sc-dot" aria-hidden="true"></span>
+                            {{ "scrub.category.location" | translate }} {{ entry.Location }}
+                          </span>
+                        }
+                        @if (entry.Device) {
+                          <span class="sc-chip">
+                            <span class="sc-dot" aria-hidden="true"></span>
+                            {{ "scrub.category.device" | translate }} {{ entry.Device }}
+                          </span>
+                        }
+                        @if (entry.Time) {
+                          <span class="sc-chip">
+                            <span class="sc-dot" aria-hidden="true"></span>
+                            {{ "scrub.category.time" | translate }} {{ entry.Time }}
+                          </span>
+                        }
+                        @if (entry.Other) {
+                          <span class="sc-chip">
+                            <span class="sc-dot" aria-hidden="true"></span>
+                            {{ "scrub.category.other" | translate }} {{ entry.Other }}
+                          </span>
+                        }
+                      </div>
+                    }
+                  </div>
+                  <div class="history-actions">
+                    <ion-button
+                      type="button"
+                      fill="clear"
+                      color="tertiary"
+                      (click)="reuse(entry)"
+                    >
+                      <ion-icon slot="start" name="arrow-undo-outline" aria-hidden="true"></ion-icon>
+                      {{ "history.reuse" | translate }}
+                    </ion-button>
+                    @if (historyAnalyzeTarget(entry)) {
+                      <ion-button
+                        type="button"
+                        fill="clear"
+                        color="secondary"
+                        [disabled]="busy()"
+                        (click)="analyzeEntry(entry)"
+                      >
+                        <ion-icon slot="start" name="analytics-outline" aria-hidden="true"></ion-icon>
+                        {{ "analyze.this_file" | translate }}
+                      </ion-button>
+                    }
+                    @if (entry.Output) {
+                      <ion-button
+                        type="button"
+                        fill="clear"
+                        color="dark"
+                        (click)="reveal(entry.Output)"
+                      >
+                        <ion-icon slot="start" name="folder-open-outline" aria-hidden="true"></ion-icon>
+                        {{ "history.reveal" | translate }}
+                      </ion-button>
+                    }
+                    <ion-button
+                      type="button"
+                      fill="clear"
+                      color="danger"
+                      (click)="deleteHistory(entry.ID)"
+                      [attr.aria-label]="'history.delete' | translate"
+                    >
+                      <ion-icon slot="icon-only" name="trash-outline" aria-hidden="true"></ion-icon>
+                    </ion-button>
+                  </div>
+                </li>
+              }
+            </ul>
+          }
+        </div>
+      </section>
+    </ng-template>
+  </ion-modal>
+</section>

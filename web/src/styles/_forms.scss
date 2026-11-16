@@ -1,0 +1,295 @@
+@use "mixins" as *;
+
+.field {
+  display: grid;
+  gap: var(--n-space-2);
+  margin: 0;
+  min-width: 0;
+}
+
+.field-label {
+  font-size: var(--n-text-xs);
+  font-weight: var(--n-weight-semibold);
+  letter-spacing: var(--n-tracking-label);
+  text-transform: uppercase;
+  color: var(--n-muted);
+}
+
+.path-row {
+  display: flex;
+  align-items: stretch;
+  gap: var(--n-space-2);
+  min-width: 0;
+}
+
+.path-input {
+  @include field;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-family: var(--n-font-mono);
+  font-size: var(--n-text-sm);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.path-input:focus-visible {
+  @include focus-ring;
+}
+
+.path-row ion-button {
+  flex: 0 0 auto;
+}
+
+.path-field {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  height: var(--n-control-md);
+  border: var(--n-line) solid var(--n-border);
+  border-radius: var(--n-radius-md);
+  background: var(--n-field-inset-bg);
+  overflow: hidden;
+}
+
+.path-field:focus-within {
+  @include focus-ring;
+}
+
+.path-field-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0 var(--n-space-3);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--n-fg);
+  font: inherit;
+  font-family: var(--n-font-mono);
+  font-size: var(--n-text-sm);
+  line-height: var(--n-leading-snug);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.path-field-input:focus,
+.path-field-input:focus-visible {
+  outline: none;
+}
+
+.path-field-action {
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--n-space-2);
+  height: 100%;
+  margin: 0;
+  padding: 0 var(--n-space-3);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: inset var(--n-line) 0 0 var(--n-border);
+  color: var(--n-fg);
+  font: inherit;
+  font-size: var(--n-text-sm);
+  font-weight: var(--n-weight-semibold);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--n-motion-fast) var(--n-ease);
+}
+
+.path-field-action ion-icon {
+  flex: 0 0 auto;
+  width: 1.05rem;
+  height: 1.05rem;
+  font-size: 1.05rem;
+  pointer-events: none;
+}
+
+.path-field-action:hover:not(:disabled) {
+  background: var(--n-surface-hover);
+}
+
+.path-field-action:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.path-field-clear {
+  width: var(--n-control-md);
+  min-width: var(--n-control-md);
+  padding: 0;
+  color: var(--n-muted);
+}
+
+.path-field-clear:hover:not(:disabled) {
+  color: var(--n-danger);
+  background: color-mix(in srgb, var(--n-danger) 12%, transparent);
+}
+
+.mode-list {
+  display: grid;
+  gap: var(--n-space-2);
+}
+
+.mode-option {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--n-space-3);
+  align-items: start;
+  width: 100%;
+  margin: 0;
+  padding: var(--n-space-3) var(--n-space-4);
+  border: var(--n-line) solid var(--n-border);
+  border-radius: var(--n-radius-md);
+  background: var(--n-option-bg);
+  box-shadow: var(--n-shadow-card);
+  color: var(--n-fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color var(--n-motion-base) var(--n-ease),
+    background var(--n-motion-base) var(--n-ease);
+}
+
+.mode-option:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--n-accent) 40%, var(--n-border));
+}
+
+.mode-option.active {
+  border-color: var(--n-accent);
+  background: var(--n-selected);
+}
+
+.mode-option:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.mode-option:focus-visible {
+  @include focus-ring;
+}
+
+.mode-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 1rem;
+  height: 1rem;
+  margin-top: 0.2rem;
+  border: 2px solid var(--n-muted);
+  border-radius: 50%;
+  background: transparent;
+}
+
+.mode-option.active .mode-mark {
+  border-color: var(--n-accent);
+  background: var(--n-accent);
+  box-shadow: inset 0 0 0 2px var(--n-option-bg);
+}
+
+.mode-option[role="checkbox"] .mode-mark {
+  border-radius: 0.2rem;
+}
+
+.mode-copy {
+  display: grid;
+  gap: var(--n-space-1);
+  min-width: 0;
+}
+
+.choice-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--n-space-2);
+  font-size: var(--n-text-md);
+  font-weight: var(--n-weight-semibold);
+  line-height: var(--n-leading-tight);
+}
+
+.choice-title ion-icon {
+  flex: 0 0 auto;
+  font-size: 1.05rem;
+  color: var(--n-accent);
+  pointer-events: none;
+}
+
+.choice-help {
+  color: var(--n-muted);
+  font-size: var(--n-text-xs);
+  line-height: var(--n-leading-snug);
+}
+
+.segment-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--n-space-4);
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.segment-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--n-space-2);
+  min-height: 2rem;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--n-muted);
+  font: inherit;
+  font-size: var(--n-text-sm);
+  font-weight: var(--n-weight-medium);
+  cursor: pointer;
+  transition:
+    border-color var(--n-motion-fast) var(--n-ease),
+    color var(--n-motion-fast) var(--n-ease);
+}
+
+.segment-btn ion-icon {
+  flex: 0 0 auto;
+  font-size: 1rem;
+  pointer-events: none;
+}
+
+.segment-btn.active {
+  border-bottom-color: var(--n-accent);
+  color: var(--n-selected-text);
+  font-weight: var(--n-weight-semibold);
+  box-shadow: none;
+}
+
+.segment-btn:focus-visible {
+  @include focus-ring;
+}
+
+.select-input {
+  @include field;
+  width: min(100%, 18rem);
+  padding-right: var(--n-space-7);
+  appearance: none;
+  -webkit-appearance: none;
+  background-color: var(--n-field-bg);
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--n-muted) 50%),
+    linear-gradient(135deg, var(--n-muted) 50%, transparent 50%);
+  background-position:
+    calc(100% - 1.15rem) 50%,
+    calc(100% - 0.8rem) 50%;
+  background-size: 0.35rem 0.35rem;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+
+.select-input:focus-visible {
+  @include focus-ring;
+}

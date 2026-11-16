@@ -1,0 +1,89 @@
+<div
+  class="error-shell"
+  role="alertdialog"
+  aria-modal="true"
+  [attr.aria-label]="'error.modal_title' | translate"
+>
+  <div class="error-header">
+    <h2 class="error-title">{{ "error.modal_title" | translate }}</h2>
+    <ion-button
+      class="error-close"
+      fill="clear"
+      type="button"
+      (click)="dismiss()"
+      [attr.aria-label]="'error.dismiss' | translate"
+    >
+      <ion-icon slot="icon-only" name="close-outline" aria-hidden="true"></ion-icon>
+    </ion-button>
+  </div>
+  <div class="error-body">
+    <p class="error-message" role="alert">{{ payload.message }}</p>
+    @if (payload.context) {
+      <p class="error-copy">{{ payload.context }}</p>
+    }
+    <p class="error-copy error-hint">{{ "error.modal_hint" | translate }}</p>
+    @if (showExtraDetails()) {
+      <div class="error-details">
+        @if (!showRawJson()) {
+          <dl class="error-meta">
+            <div>
+              <dt>{{ "error.time" | translate }}</dt>
+              <dd>{{ payload.timestamp | date: "medium" }}</dd>
+            </div>
+            @if (payload.operation) {
+              <div>
+                <dt>{{ "error.operation" | translate }}</dt>
+                <dd>{{ payload.operation }}</dd>
+              </div>
+            }
+            @if (payload.platform) {
+              <div>
+                <dt>{{ "error.platform" | translate }}</dt>
+                <dd>{{ payload.platform }}</dd>
+              </div>
+            }
+            @if (payload.locale) {
+              <div>
+                <dt>{{ "error.locale" | translate }}</dt>
+                <dd>{{ payload.locale }}</dd>
+              </div>
+            }
+            @if (payload.cause) {
+              <div class="error-meta-cause">
+                <dt>{{ "error.cause" | translate }}</dt>
+                <dd><pre class="cause">{{ payload.cause }}</pre></dd>
+              </div>
+            }
+          </dl>
+        } @else {
+          <pre class="raw-json">{{ relayObject() | json }}</pre>
+        }
+        <div class="error-detail-actions">
+          <ion-button fill="clear" type="button" (click)="toggleRawJson()">
+            <ion-icon slot="start" name="code-slash-outline" aria-hidden="true"></ion-icon>
+            {{ (showRawJson() ? "error.view_pretty" : "error.view_json") | translate }}
+          </ion-button>
+          <ion-button fill="clear" type="button" (click)="copyRelay()">
+            <ion-icon slot="start" name="copy-outline" aria-hidden="true"></ion-icon>
+            {{ (copied() ? "error.copied" : "error.copy") | translate }}
+          </ion-button>
+        </div>
+      </div>
+    }
+  </div>
+  <div class="error-actions">
+    <ion-button
+      fill="clear"
+      type="button"
+      [color]="showExtraDetails() ? 'danger' : undefined"
+      (click)="toggleDetails()"
+    >
+      <ion-icon
+        slot="start"
+        [name]="showExtraDetails() ? 'eye-off-outline' : 'eye-outline'"
+        aria-hidden="true"
+      ></ion-icon>
+      {{ (showExtraDetails() ? "error.hide_details" : "error.view_details") | translate }}
+    </ion-button>
+  </div>
+</div>

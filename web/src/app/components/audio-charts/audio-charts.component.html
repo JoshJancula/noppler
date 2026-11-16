@@ -1,0 +1,105 @@
+<span #probe class="an-chart-probe" aria-hidden="true"></span>
+
+@if (kind(); as k) {
+  <section class="an-player" [attr.aria-label]="'analyze.player.title' | translate">
+    @if (k === "video") {
+      <video
+        #player
+        class="an-video"
+        [attr.src]="preview()?.URL ?? null"
+        controls
+        playsinline
+        preload="metadata"
+        (play)="onPlay()"
+        (timeupdate)="onTick()"
+        (seeked)="onTick()"
+        (error)="onMediaError()"
+      ></video>
+    } @else {
+      <audio
+        #player
+        class="an-audio"
+        [attr.src]="preview()?.URL ?? null"
+        controls
+        preload="metadata"
+        (play)="onPlay()"
+        (timeupdate)="onTick()"
+        (seeked)="onTick()"
+        (error)="onMediaError()"
+      ></audio>
+    }
+    <p class="an-chart-help">
+      {{ (playError() ? "analyze.player.unsupported" : "analyze.player.help") | translate }}
+    </p>
+  </section>
+}
+
+@if (hasGram) {
+  <figure class="an-chart">
+    <figcaption class="an-chart-title">
+      <span class="an-chart-name">{{ "analyze.chart.gram" | translate }}</span>
+      <span class="an-chart-help">{{ "analyze.chart.gram_help" | translate }}</span>
+    </figcaption>
+    <canvas
+      #gram
+      class="an-canvas an-canvas-gram"
+      [class.an-canvas-seek]="!!kind() && !playError()"
+      role="img"
+      [attr.aria-label]="gramLabel()"
+      (click)="onSeek($event)"
+      (mousemove)="onMove('gram', $event)"
+      (mouseleave)="onLeave()"
+    ></canvas>
+  </figure>
+}
+
+@if (closeups.length) {
+  <details class="an-zoom" (toggle)="onZoomToggle()">
+    <summary class="an-zoom-toggle">{{ "analyze.chart.closeup_show" | translate: { count: closeups.length } }}</summary>
+    <p class="an-chart-help">{{ "analyze.chart.closeup_help" | translate }}</p>
+    <div class="an-closeups">
+      @for (pass of closeups; track $index) {
+        <canvas
+          #closeup
+          class="an-canvas an-canvas-closeup"
+          [class.an-canvas-seek]="!!kind() && !playError()"
+          role="img"
+          [attr.aria-label]="closeupLabel(pass)"
+          (click)="onSeekCloseup($event, pass)"
+        ></canvas>
+      }
+    </div>
+  </details>
+}
+
+@if (hasSpectrum) {
+  <figure class="an-chart">
+    <figcaption class="an-chart-title">
+      <span class="an-chart-name">{{ "analyze.chart.spectrum" | translate }}</span>
+      <span class="an-chart-help">{{ "analyze.chart.spectrum_help" | translate }}</span>
+    </figcaption>
+    <canvas
+      #spectrum
+      class="an-canvas an-canvas-spectrum"
+      role="img"
+      [attr.aria-label]="spectrumLabel()"
+      (mousemove)="onMove('spectrum', $event)"
+      (mouseleave)="onLeave()"
+    ></canvas>
+  </figure>
+}
+
+@if (hasGram || hasSpectrum) {
+  <ul class="an-legend">
+    @if (kind() && !playError()) {
+      <li><span class="an-key an-key-avg" aria-hidden="true"></span>{{ "analyze.chart.key_avg" | translate }}</li>
+      <li><span class="an-key an-key-now" aria-hidden="true"></span>{{ "analyze.chart.key_now" | translate }}</li>
+    }
+    <li><span class="an-key an-key-curve" aria-hidden="true"></span>{{ "analyze.chart.key_curve" | translate }}</li>
+    <li><span class="an-key an-key-ring" aria-hidden="true"></span>{{ "analyze.chart.key_tone" | translate }}</li>
+    <li><span class="an-key an-key-band" aria-hidden="true"></span>{{ "analyze.chart.key_band" | translate }}</li>
+    @if (analysis.MainsHz) {
+      <li><span class="an-key an-key-tick" aria-hidden="true"></span>{{ "analyze.chart.key_mains" | translate }}</li>
+    }
+  </ul>
+}

@@ -1,0 +1,55 @@
+.confirm-shell {
+  padding: var(--n-space-5) var(--n-space-6) var(--n-space-4);
+  background: var(--n-panel);
+  color: var(--n-fg);
+  max-width: 28rem;
+  border-radius: var(--n-radius-lg);
+  border: var(--n-line) solid var(--n-border);
+  box-shadow: var(--n-shadow-panel);
+}
+
+.confirm-title {
+  margin: 0 0 var(--n-space-3);
+  font-family: var(--n-font-display);
+  font-size: var(--n-text-xl);
+  font-weight: var(--n-weight-bold);
+  letter-spacing: var(--n-tracking-tight);
+}
+
+.confirm-message {
+  margin: 0;
+  color: var(--n-muted);
+  font-size: var(--n-text-sm);
+  line-height: var(--n-leading-snug);
+}
+
+.confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--n-space-2);
+  margin-top: var(--n-space-5);
+}
+
+.n-confirm-modal,
+.n-error-modal {
+  --background: transparent;
+  --box-shadow: none;
+  --width: min(28rem, 92vw);
+  --height: auto;
+  --border-radius: var(--n-radius-lg);
+  --backdrop-opacity: 0.55;
+}
+
+.n-confirm-modal::part(backdrop),
+.n-error-modal::part(backdrop) {
+  background: var(--n-scrim);
+}
+
+.n-confirm-modal .ion-delegate-host,
+.n-confirm-modal .modal-wrapper,
+.n-error-modal .ion-delegate-host,
+.n-error-modal .modal-wrapper {
+  background: transparent;
+  box-shadow: none;
+}

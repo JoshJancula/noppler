@@ -1,0 +1,16 @@
+@use "@ionic/angular/css/core.css";
+
+@use "./styles/tokens";
+@use "./styles/shell";
+@use "./styles/buttons";
+@use "./styles/forms";
+@use "./styles/ui";
+@use "./styles/error-modal";
+@use "./styles/confirm-modal";
+@use "./styles/scrub";
+
+ion-app {
+  display: block;
+  height: 100%;
+  background: var(--n-canvas);
+}
