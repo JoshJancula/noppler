@@ -1,0 +1,261 @@
+<section class="page page-settings">
+  <header class="page-header settings-header">
+    <div class="settings-header-copy">
+      <h1>{{ "settings.title" | translate }}</h1>
+      <p class="lead">{{ "settings.lead" | translate }}</p>
+    </div>
+    <p class="settings-version meta">
+      {{ "settings.version" | translate }}: {{ version() }}
+    </p>
+  </header>
+
+  <div class="panel settings-panel">
+    <div class="settings-prefs">
+      <section class="section" aria-labelledby="settings-theme-label">
+        <h2 class="section-title" id="settings-theme-label">
+          {{ "settings.theme" | translate }}
+        </h2>
+        <div
+          class="segment-row"
+          role="group"
+          [attr.aria-labelledby]="'settings-theme-label'"
+        >
+          <button
+            type="button"
+            class="segment-btn"
+            [class.active]="preference() === 'light'"
+            (click)="setTheme('light')"
+          >
+            <ion-icon name="sunny-outline" aria-hidden="true"></ion-icon>
+            {{ "settings.theme.light" | translate }}
+          </button>
+          <button
+            type="button"
+            class="segment-btn"
+            [class.active]="preference() === 'dark'"
+            (click)="setTheme('dark')"
+          >
+            <ion-icon name="moon-outline" aria-hidden="true"></ion-icon>
+            {{ "settings.theme.dark" | translate }}
+          </button>
+          <button
+            type="button"
+            class="segment-btn"
+            [class.active]="preference() === 'system'"
+            (click)="setTheme('system')"
+          >
+            <ion-icon name="desktop-outline" aria-hidden="true"></ion-icon>
+            {{ "settings.theme.system" | translate }}
+          </button>
+        </div>
+      </section>
+
+      <section class="section" aria-labelledby="settings-language-label">
+        <h2 class="section-title" id="settings-language-label">
+          {{ "settings.language" | translate }}
+        </h2>
+        <select
+          class="select-input"
+          [value]="locale()"
+          (change)="onLangChange($event)"
+          [attr.aria-labelledby]="'settings-language-label'"
+        >
+          @for (opt of languages; track opt.code) {
+            <option [value]="opt.code">{{ opt.labelKey | translate }}</option>
+          }
+        </select>
+      </section>
+    </div>
+
+    <section
+      class="section settings-logs"
+      aria-labelledby="settings-logs-label"
+    >
+      <div class="settings-logs-head">
+        <div class="settings-logs-copy">
+          <h2 class="section-title" id="settings-logs-label">
+            {{ "settings.logs" | translate }}
+            @if (live()) {
+              <span class="log-live" [attr.title]="'settings.logs_live' | translate">
+                {{ "settings.logs_live" | translate }}
+              </span>
+            } @else {
+              <span class="log-live log-live-poll" [attr.title]="'settings.logs_polling' | translate">
+                {{ "settings.logs_polling" | translate }}
+              </span>
+            }
+          </h2>
+          <p class="choice-help">{{ "settings.logs_hint" | translate }}</p>
+        </div>
+        <div class="action-bar">
+          <ion-button type="button" fill="clear" (click)="refreshLogs()">
+            <ion-icon slot="start" name="refresh-outline" aria-hidden="true"></ion-icon>
+            {{ "settings.refresh_logs" | translate }}
+          </ion-button>
+          <ion-button type="button" fill="clear" (click)="exportLogs()">
+            <ion-icon slot="start" name="download-outline" aria-hidden="true"></ion-icon>
+            {{ "settings.export_logs" | translate }}
+          </ion-button>
+          <ion-button
+            type="button"
+            fill="clear"
+            [color]="policyOpen() ? 'danger' : undefined"
+            [attr.aria-expanded]="policyOpen()"
+            aria-controls="log-policy-panel"
+            (click)="toggleLogPolicy()"
+          >
+            <ion-icon slot="start" name="time-outline" aria-hidden="true"></ion-icon>
+            {{
+              (policyOpen() ? "settings.logs_hide_retention" : "settings.logs_retention")
+                | translate
+            }}
+          </ion-button>
+        </div>
+      </div>
+
+      @if (policyOpen()) {
+        <div
+          class="log-policy"
+          id="log-policy-panel"
+          role="group"
+          [attr.aria-label]="'settings.logs_retention' | translate"
+        >
+          <div class="log-policy-top">
+            <p class="choice-help log-policy-explain">
+              {{ "settings.logs_policy_explain" | translate }}
+            </p>
+            <ion-button
+              type="button"
+              fill="clear"
+              color="danger"
+              class="log-policy-purge"
+              [disabled]="policyBusy()"
+              (click)="purgeLogs()"
+            >
+              <ion-icon slot="start" name="trash-outline" aria-hidden="true"></ion-icon>
+              {{ "settings.logs_purge" | translate }}
+            </ion-button>
+          </div>
+          <div class="log-policy-body">
+            <div class="log-policy-fields">
+              <label class="field log-policy-field">
+                <span class="field-label">{{ "settings.logs_retain_days" | translate }}</span>
+                <span class="log-policy-row">
+                  <input
+                    class="path-input log-policy-input"
+                    type="number"
+                    inputmode="numeric"
+                    [min]="policyMinDays()"
+                    [max]="policyMaxDays()"
+                    [value]="retainDays()"
+                    [disabled]="policyBusy()"
+                    (input)="onRetainDaysInput($event)"
+                  />
+                  <span class="choice-help">{{ "settings.logs_retain_days_help" | translate }}</span>
+                </span>
+              </label>
+              <label class="field log-policy-field">
+                <span class="field-label">{{ "settings.logs_max_mb" | translate }}</span>
+                <span class="log-policy-row">
+                  <input
+                    class="path-input log-policy-input"
+                    type="number"
+                    inputmode="numeric"
+                    [min]="policyMinMB()"
+                    [max]="policyMaxMB()"
+                    [value]="maxTotalMB()"
+                    [disabled]="policyBusy()"
+                    (input)="onMaxTotalMBInput($event)"
+                  />
+                  <span class="choice-help">{{ "settings.logs_max_mb_help" | translate }}</span>
+                </span>
+              </label>
+            </div>
+            <div class="log-policy-actions">
+              <ion-button
+                type="button"
+                color="primary"
+                [disabled]="policyBusy() || !policyDirty()"
+                (click)="saveLogPolicy()"
+              >
+                {{ "settings.logs_save_retention" | translate }}
+              </ion-button>
+            </div>
+          </div>
+        </div>
+      }
+
+      <div class="log-toolbar">
+        <div class="log-search-wrap">
+          <input
+            class="path-input log-search"
+            type="search"
+            [value]="logQuery()"
+            (input)="onLogQuery($event)"
+            (keydown)="onLogSearchKeydown($event)"
+            [attr.placeholder]="'settings.logs_search' | translate"
+            [attr.aria-label]="'settings.logs_search' | translate"
+            [attr.aria-describedby]="logQuery() ? 'log-match-status' : null"
+          />
+          @if (logQuery()) {
+            <button
+              type="button"
+              class="log-search-clear"
+              (click)="clearLogQuery()"
+              [attr.aria-label]="'settings.logs_clear_search' | translate"
+            >
+              <ion-icon name="close-circle" aria-hidden="true"></ion-icon>
+            </button>
+          }
+        </div>
+        @if (logQuery().trim()) {
+          <div class="log-match-nav" id="log-match-status">
+            <span class="meta">
+              @if (matchCount() === 0) {
+                {{ "settings.logs_no_match" | translate }}
+              } @else {
+                {{
+                  "settings.logs_match_of"
+                    | translate: { current: matchIndex() + 1, count: matchCount() }
+                }}
+              }
+            </span>
+            <ion-button
+              type="button"
+              fill="clear"
+              [disabled]="matchCount() === 0"
+              (click)="prevMatch()"
+              [attr.aria-label]="'settings.logs_prev_match' | translate"
+            >
+              <ion-icon slot="icon-only" name="chevron-up-outline" aria-hidden="true"></ion-icon>
+            </ion-button>
+            <ion-button
+              type="button"
+              fill="clear"
+              [disabled]="matchCount() === 0"
+              (click)="nextMatch()"
+              [attr.aria-label]="'settings.logs_next_match' | translate"
+            >
+              <ion-icon slot="icon-only" name="chevron-down-outline" aria-hidden="true"></ion-icon>
+            </ion-button>
+          </div>
+        }
+      </div>
+
+      <div class="log-panel">
+        @if (hasLogText()) {
+          <div
+            #logView
+            class="log-view"
+            tabindex="0"
+            (keydown)="onLogSearchKeydown($event)"
+          >
+            <code class="log-view-body" [innerHTML]="logHtml()"></code>
+          </div>
+        } @else {
+          <p class="log-empty">{{ "settings.logs_empty" | translate }}</p>
+        }
+      </div>
+    </section>
+  </div>
+</section>

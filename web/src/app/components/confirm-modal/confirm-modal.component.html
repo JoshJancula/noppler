@@ -1,0 +1,23 @@
+<div
+  class="confirm-shell"
+  role="alertdialog"
+  aria-modal="true"
+  [attr.aria-labelledby]="'confirm-title'"
+  [attr.aria-describedby]="'confirm-message'"
+>
+  <h2 class="confirm-title" id="confirm-title">{{ header }}</h2>
+  <p class="confirm-message" id="confirm-message">{{ message }}</p>
+  <div class="confirm-actions">
+    <ion-button fill="clear" type="button" (click)="cancel()">
+      {{ cancelText }}
+    </ion-button>
+    <ion-button
+      fill="clear"
+      type="button"
+      [color]="danger ? 'danger' : 'primary'"
+      (click)="confirm()"
+    >
+      {{ confirmText }}
+    </ion-button>
+  </div>
+</div>

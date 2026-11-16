@@ -1,0 +1,25 @@
+@mixin focus-ring {
+  outline: var(--n-ring-width) solid var(--n-accent);
+  outline-offset: var(--n-ring-offset);
+}
+
+@mixin field($height: var(--n-control-md)) {
+  display: block;
+  width: 100%;
+  min-height: $height;
+  padding: 0 var(--n-space-3);
+  border: var(--n-line) solid var(--n-border);
+  border-radius: var(--n-radius-md);
+  background: var(--n-field-bg);
+  color: var(--n-fg);
+  font: inherit;
+  font-size: var(--n-text-md);
+  line-height: var(--n-leading-snug);
+}
+
+@mixin panel-surface {
+  border: var(--n-line) solid var(--n-border);
+  border-radius: var(--n-radius-lg);
+  background: var(--n-surface);
+  box-shadow: var(--n-shadow-panel);
+}

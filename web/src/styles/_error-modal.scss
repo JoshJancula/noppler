@@ -1,0 +1,107 @@
+.app-error-modal,
+.error-shell {
+  padding: var(--n-space-5) var(--n-space-6) var(--n-space-4);
+  background: var(--n-panel);
+  color: var(--n-fg);
+  max-width: min(32rem, 100%);
+  border-radius: var(--n-radius-lg);
+  border: var(--n-line) solid var(--n-border);
+  box-shadow: var(--n-shadow-panel);
+}
+
+.error-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--n-space-2);
+  margin: 0 0 var(--n-space-3);
+}
+
+.error-title {
+  margin: 0;
+  flex: 1 1 auto;
+  font-family: var(--n-font-display);
+  font-size: var(--n-text-xl);
+  font-weight: var(--n-weight-bold);
+  letter-spacing: var(--n-tracking-tight);
+}
+
+.error-close {
+  --padding-start: 0.35rem;
+  --padding-end: 0.35rem;
+  --padding-top: 0.35rem;
+  --padding-bottom: 0.35rem;
+  --color: var(--n-muted);
+  margin: calc(var(--n-space-1) * -1) calc(var(--n-space-2) * -1) 0 0;
+  flex: 0 0 auto;
+}
+
+.error-close:hover {
+  --color: var(--n-fg);
+}
+
+.error-message {
+  margin: 0 0 var(--n-space-2);
+  font-weight: var(--n-weight-semibold);
+}
+
+.error-copy {
+  margin: 0 0 var(--n-space-2);
+  color: var(--n-muted);
+  font-size: var(--n-text-sm);
+}
+
+.error-details {
+  margin-top: var(--n-space-3);
+  padding-top: var(--n-space-3);
+  border-top: var(--n-line) solid var(--n-border);
+}
+
+.error-meta {
+  margin: 0;
+  display: grid;
+  gap: var(--n-space-2);
+}
+
+.error-meta dt {
+  font-size: var(--n-text-2xs);
+  text-transform: uppercase;
+  letter-spacing: var(--n-tracking-label);
+  color: var(--n-muted);
+}
+
+.error-meta dd {
+  margin: 0.15rem 0 0;
+}
+
+.cause,
+.raw-json {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-family: var(--n-font-mono);
+  font-size: var(--n-text-xs);
+  max-height: 12rem;
+  overflow: auto;
+  background: var(--n-surface-sunken);
+  padding: var(--n-space-2);
+  border-radius: var(--n-radius-sm);
+}
+
+.error-detail-actions,
+.error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--n-space-2);
+  margin-top: var(--n-space-3);
+}
+
+.error-actions {
+  justify-content: flex-start;
+}
+
+.n-toast-success {
+  --border-radius: var(--n-radius-md);
+  --box-shadow: var(--n-shadow-panel);
+  font-weight: var(--n-weight-semibold);
+}

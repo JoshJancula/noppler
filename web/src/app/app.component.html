@@ -1,0 +1,26 @@
+<ion-app>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-name">{{ "app.name" | translate }}</span>
+      </div>
+      <nav class="topnav" [attr.aria-label]="'nav.label' | translate">
+        <a
+          class="nav-item"
+          routerLink="/process"
+          routerLinkActive="active"
+        >
+          <ion-icon name="layers-outline" aria-hidden="true"></ion-icon>
+          {{ "nav.process" | translate }}
+        </a>
+        <a class="nav-item" routerLink="/settings" routerLinkActive="active">
+          <ion-icon name="settings-outline" aria-hidden="true"></ion-icon>
+          {{ "nav.settings" | translate }}
+        </a>
+      </nav>
+    </header>
+    <main class="main">
+      <router-outlet />
+    </main>
+  </div>
+</ion-app>
