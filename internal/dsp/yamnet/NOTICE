@@ -1,0 +1,14 @@
+weights.f16 is derived from YAMNet v1 by Google LLC
+(https://www.kaggle.com/models/google/yamnet, formerly tfhub.dev/google/yamnet/1;
+code at https://github.com/tensorflow/models/tree/master/research/audioset/yamnet),
+licensed under the Apache License, Version 2.0 (see LICENSE in this directory).
+
+Changes made to the original work: the model was taken from an unmodified ONNX
+export (huggingface.co/audiomagic/yamnet-onnx, sha256
+d3835ffbbd4a1bb3e777f0ca217b5007907f5171dd5d17c4236b95b2af8f908e), whose
+weights have batch normalisation folded into the convolutions; the front-end
+window, mel matrix, convolution and classifier weights were extracted in layer
+order and converted from float32 to float16. No weights were retrained.
+
+The AudioSet class indices used in yamnet.go come from the AudioSet ontology by
+Google, licensed under CC BY 4.0.
