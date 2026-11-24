@@ -122,9 +122,9 @@ func Process(ctx context.Context, opt Options) (Result, error) {
 	}
 	if opt.Mode == ModeDestroy {
 		if opt.Strategy == "" {
-			opt.Strategy = dsp.StrategyNoise
+			opt.Strategy = dsp.StrategyAuto
 		}
-		if opt.Strategy != dsp.StrategyNoise && opt.Strategy != dsp.StrategyWarp {
+		if opt.Strategy != dsp.StrategyNoise && opt.Strategy != dsp.StrategyWarp && opt.Strategy != dsp.StrategyAuto {
 			return Result{}, fmt.Errorf("pipeline: unknown strategy %q", opt.Strategy)
 		}
 	}

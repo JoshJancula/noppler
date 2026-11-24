@@ -938,10 +938,34 @@
   font-size: 1rem;
 }
 
+/* Popovers attach at the app root — host vars must live in global CSS.
+   Ionic defaults --background to --ion-background-color (#fff); pin both. */
+ion-popover {
+  --ion-background-color: var(--n-panel);
+  --background: var(--n-panel);
+  --box-shadow: var(--n-shadow-panel);
+  --backdrop-opacity: 0.45;
+  --width: auto;
+  --max-width: min(24rem, 80vw);
+}
+
+ion-popover::part(content) {
+  border: var(--n-line) solid var(--n-border);
+  border-radius: var(--n-radius-lg);
+  color: var(--n-fg);
+  overflow: hidden;
+}
+
+ion-popover::part(backdrop) {
+  background: var(--n-scrim);
+}
+
 .an-popover {
+  box-sizing: border-box;
   max-width: min(24rem, 80vw);
   padding: var(--n-space-3) var(--n-space-4);
   color: var(--n-muted);
+  font-family: var(--n-font-body);
   font-size: var(--n-text-sm);
   line-height: var(--n-leading-snug);
 }

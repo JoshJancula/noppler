@@ -23,17 +23,35 @@ its output with the same searches an analyst would run.
 4. **Re-check.** The output is searched again and anything still found is
    removed.
 
+A sound classifier (YAMNet) tells voices from vehicles. A pass found where it
+hears a voice and no vehicle is a syllable's falling pitch and is left alone,
+and steady lines are not removed from such a moment, because a voice holding
+its pitch looks like an engine. Mains hum is removed everywhere.
+5. **Ground reflection.** Over hard ground the microphone also hears a pass
+   off the ground a few milliseconds late. The two copies make a ripple across
+   the spectrum whose spacing follows the pass, even without any engine tone.
+   The ripple is found in the output and its troughs are filled with noise.
+
 Each run uses fresh cryptographic randomness. `--seed` exists for
 reproducible tests only.
 
 ## Mode differences
 
 - **strip** hard-zeros everything outside 300-3400 Hz before the steps above.
-- **destroy** hard-zeros below 50 Hz and replaces 50-500 Hz with new noise
-  (`noise`) or bends what is left of it along a slow random path over a noise
-  bed (`warp`). `--strength` (0-1, default 0.85) sets how loud the
-  replacement is and how far `warp` bends. Speech in 50-500 Hz is replaced
-  too.
+- **destroy** hard-zeros below 50 Hz and reworks 50-500 Hz for the whole
+  recording. `noise` replaces it with the recording's own quiet background,
+  copied from elsewhere in the file a stretch at a time (generated noise
+  when there is too little of it), which takes a voice's pitch
+  and depth with it. `warp` bends it along a slow random path over a noise
+  bed, which a voice survives; but a steady tone the removal missed still
+  shows in a long average, and a removed pass can leave its curve a little
+  emptier than its surroundings. `auto` (default) keeps the band where the
+  classifier hears speech and no vehicle, removing only what was detected
+  there, and uses the `noise` fill elsewhere and below the lowest voice
+  pitch (65 Hz);
+  a vehicle the classifier does not hear under a voice, and detection
+  misses, stays in. `--strength` (0-1, default 0.85)
+  sets how loud the noise is and how far `warp` bends.
 - Both modes average stereo to mono by default. The time and level difference
   between two microphones can give a passing source's bearing.
   `--mono=false` keeps stereo and those cues.
@@ -44,8 +62,8 @@ reproducible tests only.
 ## How it is tested
 
 The Go tests attack the output. They fit Doppler curves, look for the trough
-a removed curve leaves, run long-window and mains-hum searches and check
-stereo bearing. The scenes include helicopters, cars, jets, propeller aircraft,
+a removed curve leaves, run long-window, mains-hum, ridge-tracking and
+ground-reflection searches and check stereo bearing. The scenes include helicopters, cars, jets, propeller aircraft,
 drones and overlapping passes. `NOPPLER_ATTACK=full` runs the full scene matrix.
 A labelled set of real recordings can be scored as well (see
 [CONTRIBUTING.md](../CONTRIBUTING.md)).
@@ -61,8 +79,13 @@ A labelled set of real recordings can be scored as well (see
 - A loud source passing within metres can leave a slight trace along its
   curve. It fills most of the band for many seconds, so little clean audio
   is left to refill from.
-- Broadband cues (the loudness rise and fall of a pass, ground-reflection
-  patterns) are not removed.
+- The loudness rise and fall of a pass is not removed and gives its time.
+- A pass found while the classifier hears a voice and no vehicle is left
+  to the band-wide steps (strip's band limit, destroy's low band), not
+  removed along its curve. An aircraft the classifier misses under talking
+  is treated that way.
+- After the ground-reflection fill, a weaker ripple can remain in quiet
+  outdoor recordings. In tests it no longer gives the pass's distance.
 - Very loud tones (50 dB or more over the floor) can leave faint window
   skirts.
 - The whole recording is held in memory, about 3x its decoded size.

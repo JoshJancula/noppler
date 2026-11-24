@@ -46,9 +46,13 @@ noppler logs export -o ./noppler-logs.zip
 - **strip** keeps only the speech band (300-3400 Hz), then removes steady
   tones and Doppler passes inside it. Speech stays clear but sounds like a
   phone call.
-- **destroy** keeps the full range and replaces the low band (50-500 Hz),
-  where engine and rotor sounds carry furthest, with fresh noise (`noise`) or
-  a bent remainder of it (`warp`). It sounds closer to the original.
+- **destroy** keeps the full range and reworks the low band (50-500 Hz),
+  where engine and rotor sounds carry furthest. `noise` replaces it with
+  fresh noise (strongest; voices sound rough). `warp` bends it slightly and
+  randomly (voices stay natural). `auto`, the default, leaves the band alone
+  where people are talking (only detected engine sounds are removed there)
+  and uses noise everywhere else. All sound closer to the
+  original than strip.
 - `--decoy` (both modes) adds quiet, plausible but false passes.
 
 Video is never re-encoded. Processing and scrub both drop container metadata,

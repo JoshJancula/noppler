@@ -139,6 +139,7 @@ type StereoFinding struct {
 }
 
 const (
+	stereoSameRatio = 1e-4 // channel difference 40 dB under the sound
 	analyzeMaxLines = 12
 	analyzeTopHz    = 8000.0
 	analyzeLowHz    = 40.0
@@ -673,12 +674,19 @@ func analyzeStereo(l, r []float64, rate int) StereoFinding {
 	var st StereoFinding
 	identical := true
 	var el, er float64
+	var es float64
 	for i := range l {
 		if math.Abs(l[i]-r[i]) > 1.5/32768 {
 			identical = false
 		}
 		el += l[i] * l[i]
 		er += r[i] * r[i]
+		es += (l[i] - r[i]) * (l[i] - r[i])
+	}
+	// A lossy codec leaves a mono-made pair slightly apart; two real
+	// microphones differ by far more than 40 dB under the sound itself.
+	if es <= stereoSameRatio*(el+er)/2 {
+		identical = true
 	}
 	st.Identical = identical
 	st.Correlation = correlation(l, r)

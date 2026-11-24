@@ -569,8 +569,11 @@ func parseProcessMode(mode, strategy string) (pipeline.Mode, dsp.DestroyStrategy
 	case "strip", "":
 		return pipeline.ModeStrip, "", nil
 	case "destroy":
-		strat := dsp.StrategyNoise
-		if strategy == "warp" {
+		strat := dsp.StrategyAuto
+		switch strategy {
+		case "noise":
+			strat = dsp.StrategyNoise
+		case "warp":
 			strat = dsp.StrategyWarp
 		}
 		return pipeline.ModeDestroy, strat, nil

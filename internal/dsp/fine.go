@@ -75,8 +75,9 @@ func fineGeometry(rate int) (int, int) {
 }
 
 // cleanFine removes faint lines, harmonic families and the mains comb in
-// [loHz, hiHz] from src, in place.
-func cleanFine(src []float64, rate int, loHz, hiHz, minSeconds float64, rng source) {
+// [loHz, hiHz] from src, in place. Where voices (nil for none) hears only a
+// voice, only the mains comb is removed.
+func cleanFine(src []float64, rate int, loHz, hiHz, minSeconds float64, voices *voiceVeto, rng source) {
 	fftSize, hop := fineGeometry(rate)
 	nbins := fftSize/2 + 1
 	lo := max(freqToBin(loHz, fftSize, rate), 2)
@@ -92,6 +93,7 @@ func cleanFine(src []float64, rate int, loHz, hiHz, minSeconds float64, rng sour
 	// cut the voice.
 	st.addSteadyLines(tm, float64(rate)/float64(fftSize))
 	mains := mainsBins(tm.avg, rate, fftSize, lo, hi)
+	voices.spare(tm, fftSize, hop, rate)
 	if len(tm.frames) == 0 && len(mains) == 0 {
 		return
 	}
