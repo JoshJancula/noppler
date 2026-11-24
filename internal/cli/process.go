@@ -45,12 +45,14 @@ func processCommand() *cobra.Command {
 			var strat dsp.DestroyStrategy
 			if pmode == pipeline.ModeDestroy {
 				switch strategy {
+				case "auto":
+					strat = dsp.StrategyAuto
 				case "noise":
 					strat = dsp.StrategyNoise
 				case "warp":
 					strat = dsp.StrategyWarp
 				default:
-					return fmt.Errorf("--strategy must be noise or warp")
+					return fmt.Errorf("--strategy must be auto, warp or noise")
 				}
 			}
 			res, err := pipeline.Process(cmd.Context(), pipeline.Options{
@@ -78,7 +80,7 @@ func processCommand() *cobra.Command {
 	cmd.Flags().StringVarP(&input, "input", "i", "", "input video or audio path")
 	cmd.Flags().StringVarP(&output, "output", "o", "", "output path (default: <input>_noppler.<ext>)")
 	cmd.Flags().StringVar(&mode, "mode", "strip", "strip|destroy")
-	cmd.Flags().StringVar(&strategy, "strategy", "noise", "destroy strategy: noise|warp")
+	cmd.Flags().StringVar(&strategy, "strategy", "auto", "destroy strategy: auto (speech kept, noise elsewhere) | warp | noise")
 	cmd.Flags().StringVar(&image, "image", "", "override Docker runtime image")
 	cmd.Flags().Int64Var(&seed, "seed", 0, "RNG seed for reproducible tests only (0 = fresh cryptographic randomness; a fixed seed makes output easier to analyse)")
 	cmd.Flags().BoolVar(&decoy, "decoy", false, "add quiet, plausible but false Doppler passes (cars, propellers, helicopters)")

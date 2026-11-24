@@ -120,7 +120,7 @@ export class ProcessPage implements OnInit, OnDestroy {
   private readonly compareSide = signal<Map<string, CompareSide>>(new Map());
   readonly keepOrientation = signal(true);
   readonly mode = signal<"strip" | "destroy">("strip");
-  readonly strategy = signal<"noise" | "warp">("noise");
+  readonly strategy = signal<"auto" | "noise" | "warp">("auto");
   readonly strength = signal<StrengthLevel>("standard");
   readonly decoy = signal(false);
   readonly mono = signal(true);
@@ -764,8 +764,12 @@ export class ProcessPage implements OnInit, OnDestroy {
     return this.analyzeResults().filter((r) => !!r.Error).length;
   }
 
-  /** Plain-language summary of an analysis, most important first. */
-  takeaways(a: AnalyzeResult): { text: string; warn: boolean }[] {
+  /**
+   * Plain-language summary of an analysis, most important first. processed
+   * marks the after side of a comparison, where advice to run anti-doppler
+   * would read as if it had not run.
+   */
+  takeaways(a: AnalyzeResult, processed = false): { text: string; warn: boolean }[] {
     const t = (key: string, params?: Record<string, unknown>) => this.translate.instant(key, params);
     const out: { text: string; warn: boolean }[] = [];
     const confirmed = a.Passes.filter((p) => !p.Possible);
@@ -797,13 +801,13 @@ export class ProcessPage implements OnInit, OnDestroy {
     }
     const clear = a.Lines.filter((l) => l.DB >= TONE_CLEAR_DB).length;
     if (clear) {
-      out.push({ text: t("analyze.take.tones", { count: clear }), warn: true });
+      out.push({ text: t(processed ? "analyze.take.tones_left" : "analyze.take.tones", { count: clear }), warn: true });
     }
     if (a.MainsHz) {
       out.push({ text: t("analyze.take.mains", { hz: a.MainsHz }), warn: true });
     }
     if (a.Stereo && !a.StereoIdentical) {
-      out.push({ text: t("analyze.take.stereo"), warn: true });
+      out.push({ text: t(processed ? "analyze.take.stereo_left" : "analyze.take.stereo"), warn: true });
     }
     if (!out.length) {
       out.push({ text: t("analyze.take.none"), warn: false });
@@ -1095,7 +1099,7 @@ export class ProcessPage implements OnInit, OnDestroy {
       if (entry.Mode === "destroy" || entry.Mode === "strip") {
         this.mode.set(entry.Mode);
       }
-      if (entry.Strategy === "warp" || entry.Strategy === "noise") {
+      if (entry.Strategy === "auto" || entry.Strategy === "warp" || entry.Strategy === "noise") {
         this.strategy.set(entry.Strategy);
       }
     } catch (e) {
@@ -1319,7 +1323,9 @@ export class ProcessPage implements OnInit, OnDestroy {
       const strat =
         entry.Strategy === "warp"
           ? this.translate.instant("process.strategy.warp")
-          : this.translate.instant("process.strategy.noise");
+          : entry.Strategy === "noise"
+            ? this.translate.instant("process.strategy.noise")
+            : this.translate.instant("process.strategy.auto");
       return `${this.translate.instant("process.mode.destroy")} · ${strat}`;
     }
     return this.translate.instant("process.mode.strip");

@@ -321,18 +321,18 @@
                         type="button"
                         class="mode-option"
                         role="radio"
-                        [attr.aria-checked]="strategy() === 'noise'"
-                        [class.active]="strategy() === 'noise'"
+                        [attr.aria-checked]="strategy() === 'auto'"
+                        [class.active]="strategy() === 'auto'"
                         [disabled]="busy()"
-                        (click)="strategy.set('noise')"
+                        (click)="strategy.set('auto')"
                       >
                         <span class="mode-mark" aria-hidden="true"></span>
                         <span class="mode-copy">
                           <span class="choice-title">
-                            <ion-icon name="pulse-outline" aria-hidden="true"></ion-icon>
-                            {{ "process.strategy.noise" | translate }}
+                            <ion-icon name="sparkles-outline" aria-hidden="true"></ion-icon>
+                            {{ "process.strategy.auto" | translate }}
                           </span>
-                          <span class="choice-help">{{ "process.strategy.noise_help" | translate }}</span>
+                          <span class="choice-help">{{ "process.strategy.auto_help" | translate }}</span>
                         </span>
                       </button>
                       <button
@@ -351,6 +351,24 @@
                             {{ "process.strategy.warp" | translate }}
                           </span>
                           <span class="choice-help">{{ "process.strategy.warp_help" | translate }}</span>
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        class="mode-option"
+                        role="radio"
+                        [attr.aria-checked]="strategy() === 'noise'"
+                        [class.active]="strategy() === 'noise'"
+                        [disabled]="busy()"
+                        (click)="strategy.set('noise')"
+                      >
+                        <span class="mode-mark" aria-hidden="true"></span>
+                        <span class="mode-copy">
+                          <span class="choice-title">
+                            <ion-icon name="pulse-outline" aria-hidden="true"></ion-icon>
+                            {{ "process.strategy.noise" | translate }}
+                          </span>
+                          <span class="choice-help">{{ "process.strategy.noise_help" | translate }}</span>
                         </span>
                       </button>
                     </div>
@@ -935,11 +953,11 @@
           {{ (side(c.Input) === "after" ? "analyze.compare.after_help" : "analyze.compare.before_help") | translate }}
         </p>
         <ng-container
-          *ngTemplateOutlet="analysisBody; context: { $implicit: side(c.Input) === 'after' ? c.After : c.Before }"
+          *ngTemplateOutlet="analysisBody; context: { $implicit: side(c.Input) === 'after' ? c.After : c.Before, processed: side(c.Input) === 'after' }"
         />
       </ng-template>
 
-      <ng-template #analysisBody let-a>
+      <ng-template #analysisBody let-a let-processed="processed">
           @if (a.Error) {
             <p class="sc-error">
               <span class="sc-pill sc-pill-bad">{{ "scrub.failed" | translate }}</span>
@@ -950,7 +968,7 @@
               <section class="sc-group an-summary" aria-labelledby="an-summary-title">
                 <h3 class="sc-group-title" id="an-summary-title">{{ "analyze.summary_title" | translate }}</h3>
                 <ul class="an-takeaways">
-                  @for (t of takeaways(a); track t.text) {
+                  @for (t of takeaways(a, !!processed); track t.text) {
                     <li [class.an-take-warn]="t.warn">
                       <ion-icon [name]="t.warn ? 'alert-circle-outline' : 'checkmark-circle-outline'" aria-hidden="true"></ion-icon>
                       <span>{{ t.text }}</span>

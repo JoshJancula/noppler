@@ -188,6 +188,12 @@ describe("ProcessPage analysis labels", () => {
       'analyze.take.mains {"hz":60}',
       "analyze.take.stereo",
     ]);
+    expect(page.takeaways(busy, true).map((t) => t.text)).toEqual([
+      "analyze.take.no_passes",
+      'analyze.take.tones_left {"count":1}',
+      'analyze.take.mains {"hz":60}',
+      "analyze.take.stereo_left",
+    ]);
   });
 
   it("reports engine noise, counting swells and listing rumbles as possible", () => {

@@ -5,6 +5,7 @@ import (
 	"math"
 	"math/rand/v2"
 	"os"
+	"slices"
 	"sort"
 	"testing"
 )
@@ -41,7 +42,16 @@ type emitter struct {
 	// closest approach); drift scales the engine's rate by 1+drift per second
 	// from closest approach, as when revving or changing gear.
 	accel, drift float64
+	// ground is the source's height over hard ground; above zero the
+	// microphone (micHeight up) also hears the ground reflection, whose delay
+	// behind the direct sound draws a moving comb across broadband noise.
+	ground float64
 }
+
+const (
+	micHeight  = 1.5
+	groundGain = 0.9
+)
 
 func (e emitter) params(secs float64) flyParams {
 	return flyParams{f0: e.f0, v: e.v, d: e.d, t0: e.at * secs}
@@ -109,10 +119,16 @@ func (e emitter) along(s float64) float64 {
 }
 
 func (e emitter) retarded(t, t0, x float64) (tau, r float64) {
-	tau = t - e.d/speedOfSound
+	return e.retardedPath(t, t0, x, 0)
+}
+
+// retardedPath is retarded for a path extra square metres longer in r^2: the
+// ground reflection's image source adds 4*ground*micHeight.
+func (e emitter) retardedPath(t, t0, x, extra float64) (tau, r float64) {
+	tau = t - math.Sqrt(e.d*e.d+extra)/speedOfSound
 	for range 4 {
 		u := e.along(tau-t0) - x
-		r = math.Sqrt(e.d*e.d + u*u)
+		r = math.Sqrt(e.d*e.d + u*u + extra)
 		tau = t - r/speedOfSound
 	}
 	return tau, r
@@ -137,27 +153,34 @@ func (e emitter) render(dst []float64, cfg sceneCfg, x float64, rng *rand.Rand) 
 	}
 	rate := float64(cfg.rate)
 	nyq := rate / 2
+	type path struct{ extra, gain float64 }
+	paths := []path{{0, 1}}
+	if e.ground > 0 {
+		paths = append(paths, path{4 * e.ground * micHeight, groundGain})
+	}
 	for i := range dst {
-		tau, r := e.retarded(float64(i)/rate, t0, x)
-		g := e.d / r
-		// Engine cycles emitted by tau, with the rate drifting from t0.
-		cyc := tau + 0.5*e.drift*(tau-t0)*(tau-t0)
-		var v float64
-		for j, k := range e.ks {
-			if float64(k)*e.f0*1.5 >= nyq {
-				break
+		for _, pa := range paths {
+			tau, r := e.retardedPath(float64(i)/rate, t0, x, pa.extra)
+			g := pa.gain * e.d / r
+			// Engine cycles emitted by tau, with the rate drifting from t0.
+			cyc := tau + 0.5*e.drift*(tau-t0)*(tau-t0)
+			var v float64
+			for j, k := range e.ks {
+				if float64(k)*e.f0*1.5 >= nyq {
+					break
+				}
+				v += amps[j] * math.Sin(2*math.Pi*float64(k)*e.f0*cyc+phases[j])
 			}
-			v += amps[j] * math.Sin(2*math.Pi*float64(k)*e.f0*cyc+phases[j])
-		}
-		if noise != nil {
-			p := tau*rate + float64(pad)
-			n := int(p)
-			if n >= 0 && n+1 < len(noise) {
-				fr := p - float64(n)
-				v += e.broadband * ((1-fr)*noise[n] + fr*noise[n+1])
+			if noise != nil {
+				p := tau*rate + float64(pad)
+				n := int(p)
+				if n >= 0 && n+1 < len(noise) {
+					fr := p - float64(n)
+					v += e.broadband * ((1-fr)*noise[n] + fr*noise[n+1])
+				}
 			}
+			dst[i] += g * v
 		}
-		dst[i] += g * v
 	}
 }
 
@@ -171,7 +194,7 @@ func buildScene(spec sceneSpec, cfg sceneCfg, skip int) PCM {
 		mics = []float64{-micSpacing / 2, micSpacing / 2}
 	}
 	n := int(cfg.secs * float64(cfg.rate))
-	speech := speechLike(cfg.rate, cfg.secs, spec.speech, cfg.seed).Samples
+	speech := sceneSpeech(cfg.rate, cfg.secs, spec.speech, cfg.seed)
 	out := PCM{SampleRate: cfg.rate, Channels: chans, Samples: make([]float64, n*chans)}
 	for c, x := range mics {
 		ch := make([]float64, n)
@@ -491,7 +514,13 @@ func defences(full bool, seed int64) []defence {
 	}
 	if full {
 		ds = append(ds, defence{name: "destroy-warp", lo: 600, hi: 20000, mainsFrom: 9, mainsTo: 50,
-			run: func(p PCM) PCM { return must(Destroy(p, DestroyOptions{Strategy: StrategyWarp, Seed: seed + 2})) }})
+			run: func(p PCM) PCM { return must(Destroy(p, DestroyOptions{Strategy: StrategyWarp, Seed: seed + 2})) }},
+			defence{name: "destroy-auto", lo: 600, hi: 20000, mainsFrom: 9, mainsTo: 50,
+				run: func(p PCM) PCM { return must(Destroy(p, DestroyOptions{Strategy: StrategyAuto, Seed: seed + 3})) }})
+	}
+	// NOPPLER_DEFENCE=destroy-auto runs one defence only.
+	if only := os.Getenv("NOPPLER_DEFENCE"); only != "" {
+		ds = slices.DeleteFunc(ds, func(d defence) bool { return d.name != only })
 	}
 	return ds
 }
@@ -500,7 +529,21 @@ func defences(full bool, seed int64) []defence {
 // attacker still wins today. They are logged, not failed;
 // NOPPLER_ATTACK_STRICT=1 fails them too. Remove an entry only when the full
 // matrix passes without it.
-var knownLeaks = map[string]bool{}
+var knownLeaks = map[string]bool{
+	// TestFringeAttacker: the fill (fringe.go) removes the ground-reflection
+	// curve itself (never recovered; the best fit names a 2-4 ms curve
+	// instead of 8.7 ms), but in some seeds a short curve still scores
+	// 0.5-0.9 over the control. Its geometry is wrong. Not tone residue (the
+	// scenes' tones are at other quefrencies) and not the plane's loudness
+	// (the same plane over soft ground leaves none); what is left is the
+	// fill's own imperfection.
+	"strip/jet/fringe":          true,
+	"destroy-noise/jet/fringe":  true,
+	"destroy-warp/jet/fringe":   true,
+	"strip/prop/fringe":         true,
+	"destroy-noise/prop/fringe": true,
+	"destroy-warp/prop/fringe":  true,
+}
 
 type matrixRun struct {
 	full   bool

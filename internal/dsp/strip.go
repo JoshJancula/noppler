@@ -100,6 +100,7 @@ func Strip(in PCM, opt StripOptions) (PCM, error) {
 	// rounds holds the passes removed in each round, found on the first
 	// channel and removed in the same order from every channel.
 	var rounds [][]dopGuess
+	var voices *voiceVeto
 	// After a downmix every channel holds the same signal: process one and
 	// copy it, which also keeps the channels identical (independent noise
 	// fills would differ slightly between them).
@@ -124,29 +125,33 @@ func Strip(in PCM, opt StripOptions) (PCM, error) {
 		rng := master.sub()
 		var tm *tonalMap
 		if !opt.KeepTonal {
-			cleanFine(src, rate, opt.LowHz, opt.HighHz, opt.TonalSeconds, rng)
+			if voices == nil {
+				voices = newVoiceVeto(src, rate)
+			}
+			cleanFine(src, rate, opt.LowHz, opt.HighHz, opt.TonalSeconds, voices, rng)
 			// One search serves every channel: they hear the same sources,
 			// and with Downmix they are identical.
 			if c == 0 {
 				passes := findPasses(src, rate, opt.LowHz, opt.HighHz)
 				passes = append(passes, rotorPasses(src, rate, opt.HighHz, passes)...)
 				passes = withSlow(passes, slowPasses(src, rate, passes, false), float64(len(src))/float64(rate))
-				removePasses(src, rate, opt.HighHz, passes)
+				passes = voices.filter(passes)
+				removePasses(src, rate, opt.HighHz, passes, true)
 				rounds = append(rounds, passes)
 				// Check and repeat: one removal can leave part of a curve (a
 				// fit slightly off, a harmonic it missed) that the search
 				// still confirms on the output.
 				for range stripRecheckRounds {
-					more := findPasses(src, rate, opt.LowHz, opt.HighHz)
+					more := voices.filter(findPasses(src, rate, opt.LowHz, opt.HighHz))
 					if len(more) == 0 {
 						break
 					}
-					removePasses(src, rate, opt.HighHz, more)
+					removePasses(src, rate, opt.HighHz, more, true)
 					rounds = append(rounds, more)
 				}
 			} else {
 				for _, passes := range rounds {
-					removePasses(src, rate, opt.HighHz, passes)
+					removePasses(src, rate, opt.HighHz, passes, true)
 				}
 			}
 		}
@@ -155,6 +160,7 @@ func Strip(in PCM, opt StripOptions) (PCM, error) {
 		}
 		if !opt.KeepTonal {
 			tm = detectTonal(src, rate, fftSize, hop, loBin, hiBin, opt.TonalSeconds, shortRules)
+			voices.spare(tm, fftSize, hop, rate)
 		}
 		bedRNG := master.sub()
 		var bed []float64
@@ -177,6 +183,9 @@ func Strip(in PCM, opt StripOptions) (PCM, error) {
 				}
 			}
 		})
+	}
+	if !opt.KeepTonal {
+		addAll(out, fringeFill(channel(out, 0), rate, opt.LowHz, opt.LowHz, opt.HighHz, master.sub()))
 	}
 	if opt.Decoy {
 		ch := channel(out, 0)

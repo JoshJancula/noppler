@@ -2,6 +2,7 @@ package dsp
 
 import (
 	"math"
+	"math/cmplx"
 	"slices"
 	"sort"
 )
@@ -61,6 +62,16 @@ const (
 	// dopBorrowGuard is the margin, in bins, kept between a borrowed span
 	// and any found line's predicted range.
 	dopBorrowGuard = 3
+	// dopShiftCap: a bin moved in by the shifted-bins fallback that stands
+	// more than this many times over the floor where it lands is brought down
+	// to the floor. Next to the curve can sit a tone no pass explains: an
+	// appliance's 2048 Hz beep, moved 400 Hz up at full level, became a new
+	// curve a third-party detector reported (33 dB) on a clip with no
+	// vehicle. Clipped to the cap instead, a steady tone left a plateau over
+	// the background along the curve. At 3x it also cut speech harmonics and
+	// a distant aircraft's curve rose over TestDistantFlyoverRemoved's limit
+	// (strip 1.09 dB, 0.93 without the cap; 0.95 at 10x).
+	dopShiftCap = 10.0
 )
 
 type borrower struct {
@@ -85,8 +96,9 @@ type borrower struct {
 }
 
 // removePasses clears the curves of passes (found by findPasses) up to hiHz
-// from src in place, refilling them from the recording itself.
-func removePasses(src []float64, rate int, hiHz float64, passes []dopGuess) {
+// from src in place, refilling them from the recording itself. lowFamily
+// turns on familyBins for the shifted-bins fallback; only strip uses it.
+func removePasses(src []float64, rate int, hiHz float64, passes []dopGuess, lowFamily bool) {
 	fftSize, hop := dopGeometry(rate)
 	live := passes
 	if len(live) == 0 {
@@ -143,6 +155,17 @@ func removePasses(src []float64, rate int, hiHz float64, passes []dopGuess) {
 	for i, p := range live {
 		if f0, ok := familyF0(p.lines); ok && !p.long && f0 <= dopGapFillHz {
 			gapF0[i] = f0
+		}
+	}
+	famF0 := make([]float64, len(live))
+	for i, p := range live {
+		if !lowFamily {
+			break
+		}
+		if p.combF0 > 0 {
+			famF0[i] = p.combF0
+		} else if f0, ok := familyF0(p.lines); ok {
+			famF0[i] = f0
 		}
 	}
 	shared := sharedLines(live, b.binHz)
@@ -220,6 +243,8 @@ func removePasses(src []float64, rate int, hiHz float64, passes []dopGuess) {
 			}
 		}
 		var cleared [][2]int
+		var preMags []float64
+		var onFamily []bool
 		for _, j := range jobs {
 			cleared = append(cleared, j.spans...)
 		}
@@ -237,6 +262,10 @@ func removePasses(src []float64, rate int, hiHz float64, passes []dopGuess) {
 				// whose line barely moves): take neighbouring bins of this
 				// frame instead, moved by the same offset for as long as it
 				// stays clear, for the same coherence reason.
+				if preMags == nil {
+					preMags = binMags(pre, b.nb)
+					onFamily = b.familyBins(live, famF0, t)
+				}
 				for _, sp := range j.spans {
 					d := b.fshifts[j.key]
 					if d == 0 || !shiftClear(sp, d, cleared, b.nb) {
@@ -244,7 +273,12 @@ func removePasses(src []float64, rate int, hiHz float64, passes []dopGuess) {
 						b.fshifts[j.key] = d
 					}
 					for k := sp[0]; k <= sp[1]; k++ {
-						setBin(spec, k, pre[k+d])
+						v := pre[k+d]
+						fl, m := robustFloor(preMags, k, b.scratch), cmplx.Abs(v)
+						if fl > 0 && m > fl && (onFamily[k+d] || m > dopShiftCap*fl) {
+							v *= complex(fl/m, 0)
+						}
+						setBin(spec, k, v)
 					}
 				}
 				continue
@@ -257,6 +291,43 @@ func removePasses(src []float64, rate int, hiHz float64, passes []dopGuess) {
 			}
 		}
 	})
+}
+
+// familyBins marks, for the frame at t, the bins on the harmonics of a pass
+// being removed there that lie below its lowest listed line: the search starts
+// above the band's foot, so these were never listed. The shifted-bins fallback
+// brings what it moves from them down to the floor. A car's 5th harmonic moved
+// 176 Hz up onto its 9th, and its other low ones the same way, made a comb no
+// longer harmonic that the curve fit took for a second, slower pass (strip car
+// scene: 0.46 against 0.34 on the control). Only below: familyF0 can return
+// half the true fundamental (78 Hz for lines from 157 Hz), and marking every
+// multiple of it floored bins between the real harmonics along the pass's
+// curve, a new curve a third-party detector reported at medium confidence.
+// Strip only: in destroy, even below the lowest line, a family guessed at twice
+// the true fundamental set moved bins to the floor's constant level along a
+// cleared harmonic, a smooth track a third-party detector fitted to the real
+// pass (high confidence; destroy's car scenes pass without the mask).
+func (b *borrower) familyBins(live []dopGuess, famF0 []float64, t float64) []bool {
+	on := make([]bool, b.nb)
+	for i, p := range live {
+		if famF0[i] <= 0 || !b.removing(p, t) {
+			continue
+		}
+		low := p.lines[0]
+		for _, l := range p.lines {
+			low = min(low, l)
+		}
+		for k := 1; float64(k)*famF0[i] <= low-famF0[i]/2; k++ {
+			lo, hi := b.lineRange(p, float64(k)*famF0[i], t)
+			if lo > b.nb-2 {
+				break
+			}
+			for x := max(1, lo-1); x <= min(b.nb-1, hi+1); x++ {
+				on[x] = true
+			}
+		}
+	}
+	return on
 }
 
 // sharedLines maps each line that repeats an earlier one of the same pass to

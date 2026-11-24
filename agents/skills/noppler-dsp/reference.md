@@ -7,9 +7,11 @@
 | `stft.go` | Forward/inverse STFT, overlap-add; `stftProcessSome` skips untouched frames |
 | `strip.go` | Hard-zero outside speech band, then line removal inside it |
 | `destroy.go` | Line removal, hard-zero below `LowHz`, low-band `noise`/`warp` replacement |
+| `voiceveto.go` | YAMNet voice check: drops passes and spares steady lines where only a voice is heard |
 | `bed.go` | Noise bed: steady noise over the kept band at the clip's quiet level |
 | `wobble.go` | Slow random frequency bend of the output (modulated delay) |
 | `decoy.go` | False passes (car, propeller, helicopter kinds), both modes |
+| `fringe.go` | Ground-reflection fringes: finds the cepstral delay curve, adds complementary noise to fill its troughs |
 | `tonal.go` | Peak tracker (`trackRules`), line spans, noise refill |
 | `fine.go` | ~0.35 s window pass: faint lines, harmonic families, ~10 s segment steady lines, mains comb |
 | `doppler.go` | Doppler pass search (realign log-frequency spectrogram per guess) |
@@ -102,7 +104,25 @@
   incoherently: measured -0.28 trough on pure noise, and the defence's own
   search then found ghost passes in its output. Content moved in frequency
   instead (fallback when nothing is clean within 15 s) must move by a
-  multiple of 4 bins to stay coherent at hop N/4.
+  multiple of 4 bins to stay coherent at hop N/4. A moved bin more than 10x
+  the floor where it lands is brought down to that floor (`dopShiftCap`): a
+  beep beside a false pass on an appliance clip was moved 400 Hz up at full
+  level and read as a new pass (`TestShiftFallbackDoesNotMoveTones`). 3x also
+  cut speech harmonics and failed `TestDistantFlyoverRemoved` (strip).
+  The fallback also brings to the floor what it moves from the harmonics of a
+  pass being removed that lie below its lowest listed line (`familyBins`): a
+  near car's low harmonics, moved up onto its cleared ones, made a
+  non-harmonic comb the curve fit took for a slower pass (strip car scene 1:
+  6/18 defence seeds over the margin, 0/18 with it; trough unchanged). Only
+  below: `familyF0` can return half the true fundamental, and flooring every
+  multiple of it drew a new curve between the real harmonics that
+  doppler-locate reported at medium confidence on a real aircraft clip, and
+  pushed `TestDistantFlyoverRemoved` (strip, 60 s) to 1.03 dB. Strip only
+  (`removePasses(..., lowFamily)`): in destroy a family guessed at twice the
+  true fundamental set moved bins to a constant level along a cleared
+  harmonic, a smooth track doppler-locate fitted to the real pass (high);
+  taking the level from neighbouring bins instead left a medium phantom on
+  another clip. Destroy's car scenes pass without it.
 - A found pass is second-guessed: a dense local search around its closest
   approach may replace it with a guess that explains more separate
   harmonics. Curves are removed only within the searched window plus a
@@ -191,6 +211,65 @@
   curve (overlap scene: +0.38 and -0.40 bands, a trough). Repeated lines
   (one harmonic listed twice, or a pass found twice) share one refill job
   (`sharedLines`); merging the guesses instead lost the union's coverage.
+- Voices (`voiceveto.go`, always on unless `KeepTonal`): the pass search
+  found passes on 21 of 120 real FSD50K speech clips (falling syllables);
+  YAMNet (speech classes 0-3, vehicle 294-345) drops a pass when within 3 s
+  of t0 speech > 0.2 and vehicle < 0.2 (21 -> 2 clips; 35/95 car, 29/99
+  train, 14/36 aircraft clips all kept). The same check per moment (+-0.5 s)
+  removes steady-line and short-line detections there (mains comb kept).
+  Destroy's low band is reworked for the whole file: gating it to passes
+  under a voice failed TestDistantFlyoverRemoved and three other tests, and
+  left a plane 6 dB under a voice untouched (YAMNet still heard voice only).
+  `noise` replaces the band at its own level, a rumble as loud as the
+  voice (the user heard voices ruined); `warp` keeps voices natural but
+  fails TestFrameAveragingDoesNotRestoreRidge (a missed steady line still
+  peaks in the average) and TestDistantFlyoverRemoved (the emptiest-curve
+  fit finds the refill trough). `auto` (default, `StrategyAuto`) keeps the band
+  as found where YAMNet hears speech (> 0.3) and no vehicle (< 0.2) within
+  1.5 s (1 s fades), so only detected passes, lines and reflection go there, and uses
+  noise elsewhere. Below 65 Hz (`voiceFloorHz`) it is noise even under
+  speech, and voice sparing of steady lines stops there too: a 45 Hz drone
+  under speech went through untouched. Under speech the coarse (23 Hz)
+  steady-line refill is also limited to below 65 Hz: it took a voice's
+  fundamental along with a 102 Hz drone and left choppy holes; cleanFine
+  removes drones there. Warp under speech cost the voice 6-9 dB in 80-500 Hz
+  (random phase per frame cancels across overlapping frames); the user heard
+  lost bass. Cost: a pass under a voice that detection misses stays.
+- Fill texture (`texture.go`, noise and auto): the replaced band is the
+  recording's own quiet background (classifier hears no speech and no
+  vehicle, smoothed level <= file median; quiet alone replayed an
+  aircraft's tail and doppler-locate found a pass in it) replayed in 1-3 s stretches with 0.1 s crossfades: magnitudes
+  only, new random phase, scaled to the frame's level, a fixed per-bin EQ
+  to the smoothed shape, and each bin clipped at 2x its frame's level there.
+  Copying with phase carried a sub-bin hum, and replayed vehicle tails
+  summed into a 102 Hz line (TestFrameAveragingDoesNotRestoreRidge seed
+  31: 2.63, 1.17 with clip). Detected line bins get shaped noise. Falls back to shaped noise
+  with under 2 s of such background. Flat noise held the level still and the
+  band heard as cutting in and out; frame-to-frame movement moved toward the
+  input's (crowd 1.30 -> 1.47 dB, input 1.58).
+- Ground reflection (`fringe.go`, always on unless `KeepTonal`): over hard
+  ground the reflection lags the direct sound by tau, a spectral ripple of
+  spacing 1/tau whose curve tau_max/sqrt(1+((t-tc)/T)^2) gives the pass
+  geometry with no tone at all (a public tool fits it). After removal and
+  before decoys, channel 0 is searched (0.34 s frames, 150-4000 Hz inside the
+  kept band, quartic-detrended log power, quefrency 1-60 ms, per-quefrency
+  median removed, curve must beat two time-shuffled fits by 0.3); along a
+  found curve each frame's delay is refined within 25 % (a fast jet's curve is
+  not symmetric), depth g and phase come from the first cosine term, and noise
+  of power floor*2g(1-cos) fills the troughs. The curve is followed until
+  its delay drops below 0.75 ms (a receding jet stays loud past 3T); past 3T
+  a frame is filled only where its ripple z is 2 or more, or the fill adds
+  ripple to plain noise. In destroy the replaced band (50-500 Hz) does not
+  rise with a pass, so it is lifted by as much as the band above it rises
+  over the clip median (references 50 Hz clear of the edge, lift capped at
+  +6 dB); without that the edge is a step that moves with the aircraft and
+  reads as a 2-3 ms ripple. A curve is filled only when its second cosine
+  term (at 2 tau, projected on the first's phase doubled) sums negative over
+  its frames: a reflection's ripple has narrow troughs, a voice's harmonics
+  narrow peaks. Without that check the fill took speech pitch for a
+  reflection and added noise as loud as the voice (real speech clips,
+  500-4000 Hz change 0 to -4 dB; with it, no fill on any). Up to 3 rounds. Tests:
+  `TestFringeAttacker` (quiet jet and prop scenes with `emitter.ground`).
 - After removal, opt-in: the bed (`bed.go`, `Bed`; 20th percentile per bin
   under a +-190 Hz running median, 0 dB = that level, about +3 dB to the
   quiet floor; per-bin shaping repainted a distant aircraft's lines). Off by
