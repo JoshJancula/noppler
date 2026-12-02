@@ -12,7 +12,7 @@ models:
   claude:
     model: sonnet
   cursor:
-    model: auto
+    model: default
 ---
 
 # Noppler DSP
@@ -27,4 +27,7 @@ transforms.
 - `destroy` breaks continuity in roughly 50–500 Hz via `noise` or `warp`.
 - Prove behavior with synthetic fixtures (tones/chirps), not marketing claims.
 - Keep CGO out of the root module.
+- Before adding a function, type, or package, run the `code-reuse` search
+  (`code-reuse/reuse-map.md`). Follow `go-standards`, and self-review with
+  `quality-review` before handing off.
 - Do not commit or offer commits.

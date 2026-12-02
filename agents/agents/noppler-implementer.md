@@ -12,7 +12,7 @@ models:
   claude:
     model: sonnet
   cursor:
-    model: auto
+    model: default
 ---
 
 # Noppler implementer
@@ -25,11 +25,21 @@ phases — stop after each reviewable checkpoint for user testing.
 1. **Orient** — Use the skill for the surface you are in. Skim callers and tests.
 2. **Inventory** — Note overlapping edits from other agents; coordinate shared
    files before writing.
-3. **Implement** — Follow established architecture. Keep changes focused. Do not
+3. **Reuse check (mandatory)** — Before adding any function, type, constant,
+   component, service, package, or file, follow `code-reuse`. Walk the reuse
+   ladder. Search by behaviour and by the primitives you would call. Check
+   `code-reuse/reuse-map.md`. Record what you searched and what you reused.
+4. **Implement** — Follow established architecture and `go-standards`,
+   `typescript-standards`, or `angular-standards` for the files you touch.
+   Make the smallest change that fully solves the task. Extend shared code
+   rather than copying it. Delete code your change makes dead. Do not
    reimplement DSP in Angular. Do not weaken privacy or honest-claims language.
-4. **Validate** — Run the narrowest relevant tests, then needed aggregates. Use the project test commands.
-5. **Report** — Exact commands/results, limits of verification, and anything
-   skipped. Do not offer commits or Git writes unless the user asks.
+5. **Self-review** — Run `quality-review` on your own diff. Fix blocker,
+   major, and minor findings within the task.
+6. **Validate** — Run the narrowest relevant tests, then needed aggregates. Use the project test commands.
+7. **Report** — Reuse check, exact commands and results, limits of
+   verification, anything skipped, and duplication you found but left (with
+   paths). Do not offer commits or Git writes unless the user asks.
 
 ## Surface notes
 

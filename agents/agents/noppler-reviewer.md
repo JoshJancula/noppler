@@ -12,7 +12,7 @@ models:
   claude:
     model: opus
   cursor:
-    model: auto
+    model: default
 ---
 
 # Noppler reviewer
@@ -30,8 +30,19 @@ Review the diff or named surface. Do not implement fixes unless asked.
 5. DSP correctness vs soft attenuation.
 6. Logging: useful stage logs without dumping media paths into public docs.
 7. Test layout and missing coverage.
+8. Code quality, following `quality-review` with `code-reuse` and the
+   language skill for the touched files (`go-standards`,
+   `typescript-standards`, `angular-standards`):
+   - For every new helper, type, component, or service, search for an
+     existing equivalent and cite it (`code-reuse/reuse-map.md`).
+   - Run the clone check on the touched packages.
+   - Flag unnecessary code: speculative abstractions, wrappers, dead or
+     replaced code left behind.
+   - Flag smells and language or framework standard violations.
+   - A second copy of a rule whose copies already differ is a blocker.
 
 ## Output
 
-Severity-ordered list (blocker / major / minor / note). Cite paths. No emoji.
-No commit offers.
+Severity-ordered list (blocker / major / minor / note). Cite paths. For reuse
+findings, cite the existing code to use instead. State the reuse check you ran
+and what was not verified. No emoji. No commit offers.
