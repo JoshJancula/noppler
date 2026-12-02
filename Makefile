@@ -3,7 +3,7 @@ BUILD_VERSION := $(VERSION)
 INSTALL_DIR ?= $(HOME)/.local/bin
 export CGO_ENABLED := 0
 
-.PHONY: build test lint install \
+.PHONY: build test test-quick lint install \
 	sync-agent-assets sync-agent-assets-check sync-locales \
 	frontend frontend-deps desktop doctor docker-image \
 	build-with-docker
@@ -12,8 +12,15 @@ build:
 	mkdir -p bin
 	go build -buildvcs=false -trimpath -ldflags "-X main.version=$(BUILD_VERSION)" -o bin/noppler ./cmd/noppler
 
+# The dsp package's scene attacks take about 11 minutes, past go test's
+# default 10-minute timeout.
 test:
-	go test ./...
+	go test -timeout 30m ./...
+
+# Skips the scene-level attacks (about 2 minutes); run make test before a
+# checkpoint.
+test-quick:
+	go test -short ./...
 
 lint:
 	golangci-lint run ./cmd/... ./internal/...

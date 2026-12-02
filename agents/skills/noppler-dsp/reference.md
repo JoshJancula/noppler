@@ -113,16 +113,20 @@
   pass being removed that lie below its lowest listed line (`familyBins`): a
   near car's low harmonics, moved up onto its cleared ones, made a
   non-harmonic comb the curve fit took for a slower pass (strip car scene 1:
-  6/18 defence seeds over the margin, 0/18 with it; trough unchanged). Only
-  below: `familyF0` can return half the true fundamental, and flooring every
-  multiple of it drew a new curve between the real harmonics that
-  doppler-locate reported at medium confidence on a real aircraft clip, and
-  pushed `TestDistantFlyoverRemoved` (strip, 60 s) to 1.03 dB. Strip only
-  (`removePasses(..., lowFamily)`): in destroy a family guessed at twice the
-  true fundamental set moved bins to a constant level along a cleared
-  harmonic, a smooth track doppler-locate fitted to the real pass (high);
-  taking the level from neighbouring bins instead left a medium phantom on
-  another clip. Destroy's car scenes pass without it.
+  6/18 defence seeds over the margin, 0/18 with it; trough unchanged). The
+  floor is one level, so every bin set to it along a curve draws a level
+  track there: flooring the listed harmonics too gave doppler-locate a
+  medium-confidence phantom on a real aircraft clip and pushed
+  `TestDistantFlyoverRemoved` (strip, 60 s) to 1.03 dB, hence below the
+  lowest listed line only. Strip only (`removePasses(..., lowFamily)`): in
+  destroy, even below-only, the track along a cleared harmonic was fitted to
+  the real pass (high); taking the level from neighbouring bins instead left
+  a medium phantom on another clip. Destroy's car scenes pass without it.
+  The same is why the fallback keeps a span's own bins when no shift is
+  clear (60 s strip 1.19 dB floored, 0.95 kept). `familyF0` was checked on
+  both clips and matched the listed lines; a search that lists only every
+  other harmonic gives twice the source's fundamental, which no family guess
+  from those lines can correct.
 - A found pass is second-guessed: a dense local search around its closest
   approach may replace it with a guess that explains more separate
   harmonics. Curves are removed only within the searched window plus a

@@ -99,6 +99,9 @@ func (a slowAnalyst) search(z [][]float64, ts []float64, e emitter, ks []int, se
 }
 
 func TestDistantFlyoverRemoved(t *testing.T) {
+	if testing.Short() {
+		t.Skip("scene-level attack skipped in -short")
+	}
 	long := 120.0
 	if os.Getenv("NOPPLER_ATTACK") == "full" {
 		long = 180
