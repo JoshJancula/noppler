@@ -44,6 +44,13 @@ const (
 	// how loud it was (a car at 10 m is still well over the floor 20 dB
 	// down), so it is measured, not assumed from the geometry.
 	dopPresentDB = 6.0
+	// dopPresentContrastDB: and this far over the bins between them
+	// (passLevel).
+	dopPresentContrastDB = 3.0
+	// dopPresentSec is how far either side of a frame its presence is judged,
+	// every dopPresentStep frames (soundingAround).
+	dopPresentSec  = 1.0
+	dopPresentStep = 4
 	// The guard grows by a bin per dopSkirtDBPerBin of level above
 	// dopSkirtFromDB, up to dopSkirtMaxBins: a Hann window's skirt falls
 	// gradually, so a loud line still spills a few bins past its main lobe.
@@ -75,7 +82,7 @@ const (
 )
 
 type borrower struct {
-	all, live         []dopGuess // every found pass (to avoid) and those removed
+	live              []dopGuess // the passes being removed, also avoided when borrowing
 	fftSize, hop, off int
 	rate, frames, nb  int
 	binHz, win, dur   float64
@@ -87,25 +94,31 @@ type borrower struct {
 	plan              *realPlan
 	frame             []float64
 	specScratch       []complex128
-	levelCache        map[[2]int]float64
+	levelCache        map[[2]int][2]float64
 	magCache          map[int][]float64
 	scratch           []float64
 	specCache         map[int][]complex128
 	shifts            map[[2]int]int // (pass, line) -> frame offset
 	fshifts           map[[2]int]int // (pass, line) -> bin offset (fallback)
+	hiBin             int
+	pre               []complex128 // the current frame before refilling
+	gapF0             []float64    // per pass: fundamental whose gaps are filled too, or 0
+	hasF0             []bool       // per pass: its lines share a fundamental
+	famF0             []float64    // per pass, strip only (familyBins); nil in destroy
+	shared            map[[2]int][2]int
+	aroundCache       map[[2]int]bool
 }
 
-// removePasses clears the curves of passes (found by findPasses) up to hiHz
-// from src in place, refilling them from the recording itself. lowFamily
+// removePasses clears the curves of the passes live (found by findPasses) up
+// to hiHz from src in place, refilling them from the recording itself. lowFamily
 // turns on familyBins for the shifted-bins fallback; only strip uses it.
-func removePasses(src []float64, rate int, hiHz float64, passes []dopGuess, lowFamily bool) {
+func removePasses(src []float64, rate int, hiHz float64, live []dopGuess, lowFamily bool) {
 	fftSize, hop := dopGeometry(rate)
-	live := passes
 	if len(live) == 0 {
 		return
 	}
 	b := &borrower{
-		all: passes, live: live,
+		live:    live,
 		fftSize: fftSize, hop: hop, off: frameOffset(fftSize, hop),
 		rate: rate, frames: frameCount(len(src), fftSize, hop), nb: fftSize/2 + 1,
 		binHz: float64(rate) / float64(fftSize), win: float64(fftSize) / float64(rate),
@@ -117,12 +130,13 @@ func removePasses(src []float64, rate int, hiHz float64, passes []dopGuess, lowF
 		plan:        newRealPlan(fftSize),
 		frame:       make([]float64, fftSize),
 		specScratch: make([]complex128, fftSize),
-		levelCache:  map[[2]int]float64{},
+		levelCache:  map[[2]int][2]float64{},
 		magCache:    map[int][]float64{},
 		scratch:     make([]float64, 0, 256),
 		specCache:   map[int][]complex128{},
 		shifts:      map[[2]int]int{},
 		fshifts:     map[[2]int]int{},
+		aroundCache: map[[2]int]bool{},
 	}
 	first, last := b.frames, -1
 	for f := range b.frames {
@@ -144,153 +158,258 @@ func removePasses(src []float64, rate int, hiHz float64, passes []dopGuess, lowF
 	b.copyFrom = max(0, (first-reach)*hop-b.off)
 	copyTo := min(len(src), (last+reach)*hop-b.off+fftSize)
 	b.orig = append([]float64(nil), src[b.copyFrom:copyTo]...)
-	hiBin := min(int(hiHz/b.binHz)+3, fftSize/2-2)
-
-	type job struct {
-		key           [2]int
-		spans, narrow [][2]int
-	}
-	pre := make([]complex128, fftSize)
-	gapF0 := make([]float64, len(live))
+	b.hiBin = min(int(hiHz/b.binHz)+3, fftSize/2-2)
+	b.pre = make([]complex128, fftSize)
+	b.gapF0 = make([]float64, len(live))
+	b.hasF0 = make([]bool, len(live))
 	for i, p := range live {
-		if f0, ok := familyF0(p.lines); ok && !p.long && f0 <= dopGapFillHz {
-			gapF0[i] = f0
+		f0, ok := familyF0(p.lines)
+		b.hasF0[i] = ok
+		if ok && !p.long && f0 <= dopGapFillHz {
+			b.gapF0[i] = f0
 		}
 	}
-	famF0 := make([]float64, len(live))
-	for i, p := range live {
-		if !lowFamily {
-			break
-		}
-		if p.combF0 > 0 {
-			famF0[i] = p.combF0
-		} else if f0, ok := familyF0(p.lines); ok {
-			famF0[i] = f0
-		}
-	}
-	shared := sharedLines(live, b.binHz)
-	stftProcess(src, src, 0, 1, fftSize, hop, func(spec []complex128, f int) {
-		t := b.at(f)
-		var jobs []job
-		var mags []float64
-		jobAt := map[[2]int]int{}
+	if lowFamily {
+		b.famF0 = make([]float64, len(live))
 		for i, p := range live {
-			if !b.removing(p, t) {
+			if p.combF0 > 0 {
+				b.famF0[i] = p.combF0
+			} else if f0, ok := familyF0(p.lines); ok {
+				b.famF0[i] = f0
+			}
+		}
+	}
+	b.shared = sharedLines(live, b.binHz)
+	stftProcess(src, src, 0, 1, fftSize, hop, b.refill)
+}
+
+// lineJob is one refill: a line (or the lines sharing it) of one pass in one
+// frame, as the spans of bins it clears. narrow, when set, is the lines alone
+// within the wider gap-filling spans. A joined band (see group) has line -1
+// and its per-harmonic jobs as parts.
+type lineJob struct {
+	key           [2]int // (pass, line)
+	spans, narrow [][2]int
+	parts         []lineJob
+}
+
+// refill clears and refills every live curve crossing frame f of spec.
+func (b *borrower) refill(spec []complex128, f int) {
+	t := b.at(f)
+	jobs := b.jobs(spec, t)
+	if len(jobs) == 0 {
+		return
+	}
+	clear(b.specCache)
+	copy(b.pre, spec)
+	jobs, offsets := b.offsets(f, jobs)
+	var cleared [][2]int
+	for _, j := range jobs {
+		cleared = append(cleared, j.spans...)
+	}
+	var preMags []float64
+	var onFamily []bool
+	for n, j := range jobs {
+		s := offsets[n]
+		if s == 0 && b.live[j.key[0]].denseComb() {
+			// Neighbouring bins of a rotor's comb are its own other
+			// harmonics: shifted in, they paste a copy of the comb onto
+			// the curve (the matrix helicopter's fit rose to 0.78 against
+			// 0.32 on the control). Without a clean moment it stays.
+			continue
+		}
+		if s == 0 {
+			if preMags == nil {
+				preMags = binMags(b.pre, b.nb)
+				if b.famF0 != nil {
+					onFamily = b.familyBins(t)
+				}
+			}
+			b.shiftBins(spec, j, cleared, preMags, onFamily)
+			continue
+		}
+		other := b.spectrum(f + s)
+		for _, sp := range j.spans {
+			for k := sp[0]; k <= sp[1]; k++ {
+				setBin(spec, k, other[k])
+			}
+		}
+	}
+}
+
+// jobs lists the refills the live passes need in the frame at t; lines one
+// pass repeats are merged into one job.
+func (b *borrower) jobs(spec []complex128, t float64) []lineJob {
+	var jobs []lineJob
+	var mags []float64
+	jobAt := map[[2]int]int{}
+	for i, p := range b.live {
+		if !b.removing(p, t) {
+			continue
+		}
+		for li, hz := range p.lines {
+			lo, hi := b.lineRange(p, hz, t)
+			lo, hi = max(lo, 2), min(hi, b.hiBin)
+			if lo > hi {
 				continue
 			}
-			for li, hz := range p.lines {
-				lo, hi := b.lineRange(p, hz, t)
-				lo, hi = max(lo, 2), min(hi, hiBin)
-				if lo > hi {
-					continue
-				}
-				if mags == nil {
-					mags = binMags(spec, b.nb)
-				}
-				bins := make([]int, 0, hi-lo+1)
-				for k := lo; k <= hi; k++ {
-					bins = append(bins, k)
-				}
-				spans, _ := lineSpans(mags, bins)
-				j := job{key: [2]int{i, li}, spans: spans}
-				if f0 := gapF0[i]; f0 > 0 {
-					c := hz * p.scale(t) / b.binHz
-					h := f0 * p.scale(t) / b.binHz / 2
-					glo, ghi := max(2, int(math.Floor(c-h))), min(hiBin, int(math.Ceil(c+h)))
-					j.narrow = spans
-					j.spans = [][2]int{{min(glo, spans[0][0]), max(ghi, spans[len(spans)-1][1])}}
-				}
-				if ck, ok := shared[j.key]; ok {
-					if n, ok := jobAt[ck]; ok {
-						jobs[n].spans = unionSpans(jobs[n].spans, j.spans)
-						if jobs[n].narrow != nil && j.narrow != nil {
-							jobs[n].narrow = unionSpans(jobs[n].narrow, j.narrow)
-						} else {
-							jobs[n].narrow = nil
-						}
-						continue
-					}
-					j.key = ck
-				}
-				jobAt[j.key] = len(jobs)
-				jobs = append(jobs, j)
+			if mags == nil {
+				mags = binMags(spec, b.nb)
 			}
-		}
-		if len(jobs) == 0 {
-			return
-		}
-		clear(b.specCache)
-		copy(pre, spec)
-		offsets := make([]int, len(jobs))
-		for n := range jobs {
-			j := &jobs[n]
-			p := live[j.key[0]]
-			for {
-				s, ok := b.shifts[j.key]
-				if !ok || s == 0 || !b.usable(f+s, j.spans) {
-					s = b.pick(f, p, p.lines[j.key[1]], j.spans, j.narrow != nil)
-					b.shifts[j.key] = s
-				}
-				// The whole band rarely has a clean moment in a short clip,
-				// and shifted bins cannot fill it either: fall back to the
-				// lines alone.
-				if s == 0 && j.narrow != nil {
-					j.spans, j.narrow = j.narrow, nil
+			bins := make([]int, 0, hi-lo+1)
+			for k := lo; k <= hi; k++ {
+				bins = append(bins, k)
+			}
+			spans, _ := lineSpans(mags, bins)
+			j := lineJob{key: [2]int{i, li}, spans: spans}
+			if f0 := b.gapF0[i]; f0 > 0 {
+				c := hz * p.scale(t) / b.binHz
+				h := f0 * p.scale(t) / b.binHz / 2
+				glo, ghi := max(2, int(math.Floor(c-h))), min(b.hiBin, int(math.Ceil(c+h)))
+				j.narrow = spans
+				j.spans = [][2]int{{min(glo, spans[0][0]), max(ghi, spans[len(spans)-1][1])}}
+			}
+			if ck, ok := b.shared[j.key]; ok {
+				if n, ok := jobAt[ck]; ok {
+					jobs[n].spans = unionSpans(jobs[n].spans, j.spans)
+					if jobs[n].narrow != nil && j.narrow != nil {
+						jobs[n].narrow = unionSpans(jobs[n].narrow, j.narrow)
+					} else {
+						jobs[n].narrow = nil
+					}
 					continue
 				}
-				offsets[n] = s
+				j.key = ck
+			}
+			jobAt[j.key] = len(jobs)
+			jobs = append(jobs, j)
+		}
+	}
+	return b.group(jobs)
+}
+
+// group joins the whole-band jobs of each pass into one, keeping them as
+// parts for when no single moment is clean across all of them. Each
+// harmonic's band borrowed from its own moment left a seam halfway between
+// harmonics, where two unrelated moments met, and a curve fit at a
+// fundamental a few percent off followed the seams to the true closest
+// approach (overlap scene, auto: two of six seeds, at no more than the
+// control's score). The joined band is one span from the lowest line to the
+// highest: where a pass lists every third harmonic, the union alone
+// alternated borrowed bins with original ones, all at the one moment's level,
+// a peaked ripple the ground-reflection fit read as a curve (1.82 against
+// 1.31 on the control). Falling back from the joined band straight to the
+// lines alone left a steady line in the overlap scene. Strip keeps the bands
+// apart: there only a car's harmonics from about the tenth up remain, and
+// joined they put the emptiest-curve fit on its true curve at the control's
+// level (two of six seeds).
+func (b *borrower) group(jobs []lineJob) []lineJob {
+	if b.famF0 != nil {
+		return jobs
+	}
+	at := map[int]int{}
+	out := jobs[:0:0]
+	for _, j := range jobs {
+		i := j.key[0]
+		if j.narrow == nil || b.gapF0[i] == 0 {
+			out = append(out, j)
+			continue
+		}
+		n, ok := at[i]
+		if !ok {
+			at[i] = len(out)
+			out = append(out, lineJob{key: [2]int{i, -1}, spans: j.spans, narrow: j.narrow, parts: []lineJob{j}})
+			continue
+		}
+		out[n].spans = unionSpans(out[n].spans, j.spans)
+		out[n].narrow = unionSpans(out[n].narrow, j.narrow)
+		out[n].parts = append(out[n].parts, j)
+	}
+	for n := range out {
+		j := &out[n]
+		if len(j.parts) == 1 {
+			*j = j.parts[0]
+		} else if j.parts != nil {
+			j.spans = [][2]int{{j.spans[0][0], j.spans[len(j.spans)-1][1]}}
+		}
+	}
+	return out
+}
+
+// offsets picks, for each job, the frame offset of the clean moment it is
+// refilled from (0: none within reach). A joined band with no moment splits
+// into its parts; a part whose wider gap spans find none falls back to its
+// lines alone. It returns the jobs as split.
+func (b *borrower) offsets(f int, jobs []lineJob) ([]lineJob, []int) {
+	offsets := make([]int, 0, len(jobs))
+	// Parts of a split band take the moment an earlier part took wherever it
+	// is clean for them too: each seam between two moments is one the
+	// ground-reflection fit can follow to closest approach.
+	splitEnd, sib := 0, 0
+	for n := 0; n < len(jobs); n++ {
+		j := &jobs[n]
+		p := b.live[j.key[0]]
+		li := j.key[1]
+		if j.parts != nil {
+			li = j.parts[0].key[1]
+		}
+		for {
+			s, ok := b.shifts[j.key]
+			if n < splitEnd && sib != 0 && j.narrow != nil && b.usable(f+sib, j.spans) {
+				s = sib
+				b.shifts[j.key] = s
+			} else if !ok || s == 0 || !b.usable(f+s, j.spans) {
+				s = b.pick(f, p, p.lines[li], j.spans, j.narrow != nil)
+				b.shifts[j.key] = s
+			}
+			if s == 0 && j.parts != nil {
+				splitEnd, sib = n+len(j.parts), 0
+				jobs = slices.Replace(jobs, n, n+1, j.parts...)
+				n--
 				break
 			}
-		}
-		var cleared [][2]int
-		var preMags []float64
-		var onFamily []bool
-		for _, j := range jobs {
-			cleared = append(cleared, j.spans...)
-		}
-		for n, j := range jobs {
-			s := offsets[n]
-			if s == 0 && live[j.key[0]].denseComb() {
-				// Neighbouring bins of a rotor's comb are its own other
-				// harmonics: shifted in, they paste a copy of the comb onto
-				// the curve (the matrix helicopter's fit rose to 0.78 against
-				// 0.32 on the control). Without a clean moment it stays.
+			if n < splitEnd && sib == 0 && s != 0 && j.narrow != nil {
+				sib = s
+			}
+			// The whole band rarely has a clean moment in a short clip,
+			// and shifted bins cannot fill it either: fall back to the
+			// lines alone.
+			if s == 0 && j.narrow != nil {
+				j.spans, j.narrow = j.narrow, nil
 				continue
 			}
-			if s == 0 {
-				// Nothing clean within reach (a short clip, or a slow pass
-				// whose line barely moves): take neighbouring bins of this
-				// frame instead, moved by the same offset for as long as it
-				// stays clear, for the same coherence reason.
-				if preMags == nil {
-					preMags = binMags(pre, b.nb)
-					onFamily = b.familyBins(live, famF0, t)
-				}
-				for _, sp := range j.spans {
-					d := b.fshifts[j.key]
-					if d == 0 || !shiftClear(sp, d, cleared, b.nb) {
-						d = shiftFor(sp, cleared, b.nb)
-						b.fshifts[j.key] = d
-					}
-					for k := sp[0]; k <= sp[1]; k++ {
-						v := pre[k+d]
-						fl, m := robustFloor(preMags, k, b.scratch), cmplx.Abs(v)
-						if fl > 0 && m > fl && (onFamily[k+d] || m > dopShiftCap*fl) {
-							v *= complex(fl/m, 0)
-						}
-						setBin(spec, k, v)
-					}
-				}
-				continue
-			}
-			other := b.spectrum(f + s)
-			for _, sp := range j.spans {
-				for k := sp[0]; k <= sp[1]; k++ {
-					setBin(spec, k, other[k])
-				}
-			}
+			offsets = append(offsets, s)
+			break
 		}
-	})
+	}
+	return jobs, offsets
+}
+
+// shiftBins is the fallback when nothing clean is within reach (a short
+// clip, or a slow pass whose line barely moves): it takes neighbouring bins
+// of this frame instead, moved by the same offset for as long as it stays
+// clear, for the same coherence reason.
+func (b *borrower) shiftBins(spec []complex128, j lineJob, cleared [][2]int, preMags []float64, onFamily []bool) {
+	for _, sp := range j.spans {
+		d := b.fshifts[j.key]
+		if d == 0 || !shiftClear(sp, d, cleared, b.nb) {
+			d = shiftFor(sp, cleared, b.nb)
+			b.fshifts[j.key] = d
+		}
+		for k := sp[0]; k <= sp[1]; k++ {
+			v := b.pre[k+d]
+			fl, m := robustFloor(preMags, k, b.scratch), cmplx.Abs(v)
+			// With no clear shift (d == 0) the span keeps its own
+			// bins. Bringing them to the floor instead drew a
+			// level track along a slow distant pass that the
+			// long-window fit recovered (TestDistantFlyoverRemoved
+			// 60 s strip: 1.19 dB, 0.95 kept).
+			if fl > 0 && m > fl && ((onFamily != nil && onFamily[k+d]) || m > dopShiftCap*fl) {
+				v *= complex(fl/m, 0)
+			}
+			setBin(spec, k, v)
+		}
+	}
 }
 
 // familyBins marks, for the frame at t, the bins on the harmonics of a pass
@@ -299,17 +418,16 @@ func removePasses(src []float64, rate int, hiHz float64, passes []dopGuess, lowF
 // brings what it moves from them down to the floor. A car's 5th harmonic moved
 // 176 Hz up onto its 9th, and its other low ones the same way, made a comb no
 // longer harmonic that the curve fit took for a second, slower pass (strip car
-// scene: 0.46 against 0.34 on the control). Only below: familyF0 can return
-// half the true fundamental (78 Hz for lines from 157 Hz), and marking every
-// multiple of it floored bins between the real harmonics along the pass's
-// curve, a new curve a third-party detector reported at medium confidence.
-// Strip only: in destroy, even below the lowest line, a family guessed at twice
-// the true fundamental set moved bins to the floor's constant level along a
-// cleared harmonic, a smooth track a third-party detector fitted to the real
-// pass (high confidence; destroy's car scenes pass without the mask).
-func (b *borrower) familyBins(live []dopGuess, famF0 []float64, t float64) []bool {
+// scene: 0.46 against 0.34 on the control). Only below: the floor is one
+// level, and flooring what moved onto the listed harmonics too drew a level
+// track along the pass's curve that a third-party detector reported at medium
+// confidence. Strip only: in destroy, even below the lowest line, that track
+// along a cleared harmonic was fitted to the real pass (high confidence;
+// destroy's car scenes pass without the mask).
+func (b *borrower) familyBins(t float64) []bool {
 	on := make([]bool, b.nb)
-	for i, p := range live {
+	famF0 := b.famF0
+	for i, p := range b.live {
 		if famF0[i] <= 0 || !b.removing(p, t) {
 			continue
 		}
@@ -442,21 +560,27 @@ func (b *borrower) lineRange(p dopGuess, hz, t float64) (int, int) {
 // harmonic is what decides, never the bins about to be borrowed: rejecting a
 // moment because those bins are loud (a syllable there) would draw the refill
 // from quiet moments only and leave the curve emptier than its surroundings,
-// a trough the emptiest-curve fit finds exactly. Cached.
-func (b *borrower) passLevel(i, g int) float64 {
+// a trough the emptiest-curve fit finds exactly.
+//
+// contrast is the median over lines of that peak against the peaks halfway
+// to the neighbouring lines (+Inf when the lines are too close for that). A
+// voice's harmonics land in both alike; a source still sounding stands over
+// its gaps. Voiced speech put the lines 6 dB over the floor on its own, the
+// voiced moments counted as the pass sounding, and the refill came from the
+// pauses: a propeller's receding curve 1-3 dB under the control and the
+// emptiest-curve fit on its true pass (0.24 against 0.30). Cached.
+func (b *borrower) passLevel(i, g int) (level, contrast float64) {
 	key := [2]int{i, g}
 	if v, ok := b.levelCache[key]; ok {
-		return v
+		return v[0], v[1]
 	}
-	p := b.all[i]
+	p := b.live[i]
 	m := b.mags(g)
 	t := b.at(g)
-	dbs := make([]float64, 0, len(p.lines))
-	for _, hz := range p.lines {
-		lo, hi := b.lineRange(p, hz, t)
+	peakDB := func(lo, hi int) (float64, bool) {
 		lo, hi = max(lo, 1), min(hi, len(m)-2)
 		if lo > hi {
-			continue
+			return 0, false
 		}
 		peak, at := 0.0, lo
 		for k := lo; k <= hi; k++ {
@@ -464,33 +588,106 @@ func (b *borrower) passLevel(i, g int) float64 {
 				peak, at = m[k], k
 			}
 		}
-		if fl := robustFloor(m, at, b.scratch); fl > 0 && peak > 0 {
-			dbs = append(dbs, 20*math.Log10(peak/fl))
+		fl := robustFloor(m, at, b.scratch)
+		if fl <= 0 || peak <= 0 {
+			return 0, false
+		}
+		return 20 * math.Log10(peak/fl), true
+	}
+	dbs := make([]float64, 0, len(p.lines))
+	cs := make([]float64, 0, len(p.lines))
+	for li, hz := range p.lines {
+		lo, hi := b.lineRange(p, hz, t)
+		on, ok := peakDB(lo, hi)
+		if !ok {
+			continue
+		}
+		dbs = append(dbs, on)
+		near := math.Inf(1)
+		for lj, o := range p.lines {
+			if lj != li && o != hz {
+				near = math.Min(near, math.Abs(o-hz))
+			}
+		}
+		sh := int(math.Round(0.5 * near * p.scale(t) / b.binHz))
+		if math.IsInf(near, 1) || sh < hi-lo+1 {
+			continue
+		}
+		var off float64
+		var n int
+		for _, d := range []int{-sh, sh} {
+			if v, ok := peakDB(lo+d, hi+d); ok {
+				off += v
+				n++
+			}
+		}
+		if n > 0 {
+			cs = append(cs, on-off/float64(n))
 		}
 	}
-	v := math.Inf(-1)
+	level, contrast = math.Inf(-1), math.Inf(1)
 	if len(dbs) > 0 {
 		sort.Float64s(dbs)
-		v = dbs[len(dbs)/2]
+		level = dbs[len(dbs)/2]
+	}
+	if len(cs) > 0 {
+		sort.Float64s(cs)
+		contrast = cs[len(cs)/2]
 	}
 	if len(b.levelCache) > 64*b.maxShift {
 		clear(b.levelCache)
 	}
-	b.levelCache[key] = v
+	b.levelCache[key] = [2]float64{level, contrast}
+	return level, contrast
+}
+
+// soundingAround reports whether pass i stands out (dopPresentDB over the
+// floor and dopPresentContrastDB over its gaps) in at least half the frames
+// within dopPresentSec of g. Judged frame by frame, a faint source flickered
+// in and out with the noise in its bins, and the frames where it read absent
+// were those where its bins happened to be quiet: refills drawn from them came
+// out up to 10 dB under the control (a propeller crossing a distant car's
+// harmonic). Only an engine family is judged this way; a dense comb, a slow
+// pass and a few lines with no fundamental are judged frame by frame. A
+// helicopter's comb, and the stray lines the search found on its harmonics,
+// taken as sounding through most of the scene left it no clean moment, and
+// its comb stayed (strip curve fit 0.52 against 0.28). Cached.
+func (b *borrower) soundingAround(i, g int) bool {
+	if p := b.live[i]; p.denseComb() || p.long || !b.hasF0[i] {
+		level, contrast := b.passLevel(i, g)
+		return level >= dopPresentDB && contrast >= dopPresentContrastDB
+	}
+	key := [2]int{i, g}
+	if v, ok := b.aroundCache[key]; ok {
+		return v
+	}
+	w := int(dopPresentSec * float64(b.rate) / float64(b.hop))
+	n, yes := 0, 0
+	for h := max(0, g-w); h <= min(b.frames-1, g+w); h += dopPresentStep {
+		n++
+		if level, contrast := b.passLevel(i, h); level >= dopPresentDB && contrast >= dopPresentContrastDB {
+			yes++
+		}
+	}
+	v := n > 0 && 2*yes >= n
+	if len(b.aroundCache) > 64*b.maxShift {
+		clear(b.aroundCache)
+	}
+	b.aroundCache[key] = v
 	return v
 }
 
 // guardAt is the margin, in bins, kept around pass i's predicted lines in
 // frame g, or -1 when the pass is not sounding there. Within the analyst's
 // reach of closest approach the source is always taken as sounding; beyond,
-// when its harmonics stand dopPresentDB over the floor. A louder line's
-// window skirt reaches further, so the margin grows with the pass's level.
+// when soundingAround. A louder line's window skirt reaches further, so the
+// margin grows with the pass's level.
 func (b *borrower) guardAt(i, g int) int {
-	p := b.all[i]
-	level := b.passLevel(i, g)
-	if !b.reaching(p, b.at(g)) && level < dopPresentDB {
+	p := b.live[i]
+	if !b.reaching(p, b.at(g)) && !b.soundingAround(i, g) {
 		return -1
 	}
+	level, _ := b.passLevel(i, g)
 	extra := 0
 	if level > dopSkirtFromDB {
 		extra = min(dopSkirtMaxBins, int((level-dopSkirtFromDB)/dopSkirtDBPerBin))
@@ -523,7 +720,7 @@ func (b *borrower) free(g, lo, hi int) bool {
 	if s := g*b.hop - b.off; s < b.copyFrom || s+b.fftSize > b.copyFrom+len(b.orig) {
 		return false
 	}
-	for i, p := range b.all {
+	for i, p := range b.live {
 		guard := -1
 		for _, hz := range p.lines {
 			x, y := b.lineRange(p, hz, t)
@@ -556,8 +753,11 @@ func (b *borrower) usable(g int, spans [][2]int) bool {
 // pick chooses the offset for line hz of p from frame f: the nearest that
 // stays clean for b.run frames as the line moves on, or else the one that
 // stays clean longest. It returns 0 when none is usable now, and with full
-// when none stays clean for b.run frames: a whole-band refill then falls
-// back to the lines alone. When the only clean audio within reach ends just
+// when none stays clean for half of b.run frames: a whole-band refill then
+// falls back to the lines alone. Requiring all of b.run sent a third of a
+// car's refills there next to a propeller's receding tail, and the gaps left
+// between its harmonics read as a trough on its true curve (0.24 against
+// 0.32 on the control; 0.28-0.29 at half). When the only clean audio within reach ends just
 // past a pass's edge (a 60 s clip with a propeller and a car), the
 // longest-lasting offset lasts a frame, is picked again every frame and
 // points at the same few frames: their content is frozen across the curve
@@ -598,7 +798,7 @@ func (b *borrower) pick(f int, p dopGuess, hz float64, spans [][2]int, full bool
 			}
 		}
 	}
-	if full && bestRun < b.run {
+	if full && bestRun < b.run/2 {
 		return 0
 	}
 	return best

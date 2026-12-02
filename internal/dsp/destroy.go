@@ -77,7 +77,10 @@ type DestroyOptions struct {
 	// depth of the warp trajectory. Where it is replaced, the band is fully
 	// replaced, never mixed back with the original.
 	Strength float64
-	// KeepTonal disables removal of long steady lines anywhere in the spectrum.
+	// KeepTonal turns off every detection-driven removal: long steady lines
+	// anywhere in the spectrum, the Doppler pass search and removal, and the
+	// ground-reflection fill. Without the classifier those need, the noise
+	// strategy's fill is synthetic noise, not the recording's own background.
 	KeepTonal bool
 	// TonalSeconds is how long a line must persist to be removed (default 1).
 	TonalSeconds float64
@@ -130,12 +133,13 @@ func (o *DestroyOptions) defaults() {
 
 // Destroy breaks the continuity of low-frequency curves.
 //
-// Per channel it (1) removes Doppler passes, bends every frequency slightly
-// (the wobble) and removes long steady spectral lines across the whole
-// spectrum, at two resolutions, (2) clears everything below LowHz and replaces
-// the low band, (3) lays a noise bed over the band kept above HighHz.
-// Passes the search still finds on the output are removed in a further
-// round; then, with Decoy, false passes are added.
+// Per channel it (1) removes Doppler passes and long steady spectral lines
+// across the whole spectrum, at two resolutions, (2) clears everything below
+// LowHz and replaces the low band (Strategy). Passes the search still finds on
+// the output are removed in further rounds, then the ground-reflection ripple
+// is filled. Wobble, Bed and Decoy (all off by default) bend every frequency
+// slightly, lay a noise bed over the band kept above HighHz and add false
+// passes.
 // Channels are treated independently, so the replaced band is decorrelated
 // between channels.
 func Destroy(in PCM, opt DestroyOptions) (PCM, error) {
@@ -190,6 +194,11 @@ func Destroy(in PCM, opt DestroyOptions) (PCM, error) {
 		wobble = &w
 	}
 	process := func(c int, rng source) {
+		// Each consumer draws from its own stream. Shared, the warp path and the
+		// fills drew differently whenever the removal before them used more or
+		// less randomness, so the same background came out differently with and
+		// without a source elsewhere in the file.
+		fineRNG, texRNG, warpRNG, bedRNG, toneRNG := rng.sub(), rng.sub(), rng.sub(), rng.sub(), rng.sub()
 		if opt.Downmix {
 			extractMean(in, src)
 		} else {
@@ -214,7 +223,7 @@ func Destroy(in PCM, opt DestroyOptions) (PCM, error) {
 				passes := findPasses(src, rate, searchLo, top)
 				rounds = [][]dopGuess{voices.filter(withSlow(passes, slowPasses(src, rate, passes, false), float64(len(src))/float64(rate)))}
 			}
-			cleanFine(src, rate, destroyMinHz, float64(rate)/2, opt.TonalSeconds, voices, rng)
+			cleanFine(src, rate, destroyMinHz, float64(rate)/2, opt.TonalSeconds, voices, fineRNG)
 			// A found harmonic's approach can rise above the search band.
 			for _, r := range rounds {
 				removePasses(src, rate, float64(rate)/2-100, r, false)
@@ -245,7 +254,7 @@ func Destroy(in PCM, opt DestroyOptions) (PCM, error) {
 				}
 				speech, vehicle := voices.levels(frameSec(f), voiceFrameSec)
 				return speech <= voiceSpeechMin && vehicle < voiceVehicleMax
-			}, rate, hop, rng.sub())
+			}, rate, hop, texRNG)
 		}
 		fill := make([]float64, hiBin-loBin+1)
 		// Random phase per frame adds incoherently on overlap-add, fftSize/hop
@@ -255,19 +264,18 @@ func Destroy(in PCM, opt DestroyOptions) (PCM, error) {
 		ola := math.Sqrt(float64(fftSize) / float64(hop))
 		gain := (0.5 + 0.5*opt.Strength) / medianRayleigh * ola
 		texGain := (0.5 + 0.5*opt.Strength) * ola
-		warp := newWarpPath(rng, opt.Strength)
+		warp := newWarpPath(warpRNG, opt.Strength)
 		// Auto keeps the band under speech only from the lowest voice pitch
 		// up; a drone or rumble below it went through untouched.
 		voiceBin := freqToBin(voiceFloorHz, fftSize, rate)
 
-		bedRNG := rng.sub()
 		var bed []float64
 		if opt.Bed && hiBin+1 <= nbins-2 {
 			bed = bedShape(src, fftSize, hop, hiBin+1, nbins-2, rate)
 		}
 
 		stftProcess(src, out.Samples, c, in.Channels, fftSize, hop, func(spec []complex128, f int) {
-			fillTonal(spec, tm.bins(f), hop, rng)
+			fillTonal(spec, tm.bins(f), hop, toneRNG)
 			if bed != nil {
 				addBed(spec, bed, hiBin+1, bedGain(opt.BedDB), bedRNG)
 			}

@@ -5,6 +5,9 @@ import "testing"
 // Strip's decoys are passes the search takes for real ones, and they stay
 // inside the kept band.
 func TestStripDecoysInBand(t *testing.T) {
+	if testing.Short() {
+		t.Skip("scene-level attack skipped in -short")
+	}
 	in := speechLike(48000, 60, 0.15, 7)
 	r := covNoise(60, 0.01, 7)
 	for i := range in.Samples {

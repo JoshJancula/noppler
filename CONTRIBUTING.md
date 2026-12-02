@@ -12,7 +12,8 @@ make desktop          # Angular UI, then the Wails app (host CGO)
 ## Test
 
 ```bash
-make test                          # Go, all packages
+make test-quick                    # Go, skips the scene-level attacks (~2 min)
+make test                          # Go, all packages (~11 min)
 make lint                          # golangci-lint
 npm test --prefix web              # Angular specs (sibling tests/ directories)
 NOPPLER_ATTACK=full go test -run TestAttackerMatrix -timeout 2h ./internal/dsp

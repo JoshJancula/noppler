@@ -730,6 +730,9 @@ func gccLagTrack(p PCM, maxLag int) []float64 {
 // between two phone microphones. Mono output must leave nothing to track; the
 // stereo figures are logged as a known limit.
 func TestStereoBearingAttacker(t *testing.T) {
+	if testing.Short() {
+		t.Skip("scene-level attack skipped in -short")
+	}
 	cfg := sceneCfg{rate: 48000, secs: 12, seed: 5, stereo: true}
 	e := carEmitter
 	in := buildScene(sceneSpec{name: "street", speech: 0.03, emitters: []emitter{e}}, cfg, -1)

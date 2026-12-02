@@ -40,6 +40,10 @@ const (
 	fringeMaxG    = 0.95
 	fringeMinSpan = 12 // frames a curve must cover
 	fringeMaxT    = 60.0
+	// fringeMaxFlat is the most the delay may keep of its peak at the clip
+	// edge farther from closest approach. A curve flatter than that is a
+	// voice's pitch comb or a room echo, not a pass.
+	fringeMaxFlat = 0.8
 	fringeEdgeHz  = 50.0
 	fringeMaxLift = 3.0
 	fringeTailZ   = 2.0
@@ -151,6 +155,9 @@ func (a *fringeAnalysis) score(c fringeCurve, rows []int) (float64, bool) {
 	var sum float64
 	var cnt int
 	secs := a.at(len(a.z) - 1)
+	if d := min(3*c.T, max(c.tc, secs-c.tc)) / c.T; 1/math.Sqrt(1+d*d) > fringeMaxFlat {
+		return 0, false
+	}
 	from := max(0, int((c.tc-3*c.T)*float64(a.rate)/float64(a.hop)))
 	for f := from; f < len(rows); f++ {
 		t := a.at(f)

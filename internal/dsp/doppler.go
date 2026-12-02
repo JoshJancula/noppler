@@ -1404,31 +1404,58 @@ func familyF0(lines []float64) (float64, bool) {
 	return pairFundamental(lines)
 }
 
-// combScore is how strongly the realigned average holds a harmonic comb under
-// gs: the mean over up to dopCombHarmonics multiples of the best fundamental
-// in [f0lo, f0hi], the way an analyst who knows the source class scores a
-// fit. It returns the score and that fundamental.
-func (g *dopGrid) combScore(gs dopGuess, f0lo, f0hi float64, avg []float64, cnt []int) (float64, float64) {
-	g.realign(gs, avg, cnt)
-	minCnt := max(4, maxInt(cnt)/2)
-	best, bestF0 := math.Inf(-1), 0.0
+// combTable holds, for every fundamental combScore tries, the log bin of
+// each multiple inside the grid. The bins depend only on the fundamental, so
+// they are worked out once per pass rather than for every guess.
+type combTable struct {
+	f0s []float64
+	js  [][]int32
+}
+
+func (g *dopGrid) newCombTable(f0lo, f0hi float64) *combTable {
+	t := &combTable{}
 	for f0 := f0lo; f0 <= f0hi; f0 *= 1 + dopLogStep/4 {
-		var sum float64
-		n := 0
-		for k := int(math.Ceil(g.loHz / f0)); n < dopCombHarmonics; k++ {
+		var js []int32
+		for k := int(math.Ceil(g.loHz / f0)); ; k++ {
 			j := int(math.Round(math.Log(float64(k)*f0/g.loHz) / dopLogStep))
 			if j+1 >= g.nlog {
 				break
 			}
+			js = append(js, int32(j))
+		}
+		t.f0s = append(t.f0s, f0)
+		t.js = append(t.js, js)
+	}
+	return t
+}
+
+// combScore is how strongly the realigned average holds a harmonic comb under
+// gs: the mean over up to dopCombHarmonics multiples of the best fundamental
+// in the table, the way an analyst who knows the source class scores a fit.
+// It returns the score and that fundamental. peak is scratch of the grid's
+// length.
+func (g *dopGrid) combScore(gs dopGuess, t *combTable, avg, peak []float64, cnt []int) (float64, float64) {
+	g.realign(gs, avg, cnt)
+	minCnt := max(4, maxInt(cnt)/2)
+	for j := 1; j+1 < len(avg); j++ {
+		peak[j] = math.Max(avg[j-1], math.Max(avg[j], avg[j+1]))
+	}
+	best, bestF0 := math.Inf(-1), 0.0
+	for i, js := range t.js {
+		var sum float64
+		n := 0
+		for _, j := range js {
 			if j < 1 || cnt[j] < minCnt {
 				continue
 			}
-			sum += math.Max(avg[j-1], math.Max(avg[j], avg[j+1]))
-			n++
+			sum += peak[j]
+			if n++; n == dopCombHarmonics {
+				break
+			}
 		}
 		if n >= familyMinLines+1 {
 			if v := sum / float64(n); v > best {
-				best, bestF0 = v, f0
+				best, bestF0 = v, t.f0s[i]
 			}
 		}
 	}
@@ -1444,14 +1471,14 @@ func (g *dopGrid) combScore(gs dopGuess, f0lo, f0hi float64, avg []float64, cnt 
 func (g *dopGrid) combRefine(c dopGuess) dopGuess {
 	// The found lines may themselves be aliased, so the comb's fundamental
 	// is searched over every rotor and engine rate, not just near them.
-	lo, hi := dopCombMinF0, dopCombMaxF0
-	avg := make([]float64, g.nlog)
+	table := g.newCombTable(dopCombMinF0, dopCombMaxF0)
+	avg, peak := make([]float64, g.nlog), make([]float64, g.nlog)
 	cnt := make([]int, g.nlog)
 	evals := make([]func(dopGuess) float64, workerCount())
 	for w := range evals {
-		a, n := make([]float64, g.nlog), make([]int, g.nlog)
+		a, pk, n := make([]float64, g.nlog), make([]float64, g.nlog), make([]int, g.nlog)
 		evals[w] = func(gs dopGuess) float64 {
-			v, _ := g.combScore(gs, lo, hi, a, n)
+			v, _ := g.combScore(gs, table, a, pk, n)
 			return v
 		}
 	}
@@ -1472,7 +1499,7 @@ func (g *dopGrid) combRefine(c dopGuess) dopGuess {
 	if keep {
 		best = c
 	}
-	_, f0 := g.combScore(best, lo, hi, avg, cnt)
+	_, f0 := g.combScore(best, table, avg, peak, cnt)
 	best.combF0 = f0
 	// Keep the multiples that show in the realigned average, like
 	// completePassFamily does, so a dense comb does not notch the band.
@@ -1530,13 +1557,13 @@ func uniqueInts(s []int) []int {
 // the clip (a fridge cycling, a fan switched on) standing in the grid, and its
 // edges then score under many guesses and bury real passes. A pass's line
 // crosses any one bin quickly, so a local median still ignores it.
-var dopBaselineSec = 6.0
+const dopBaselineSec = 6.0
 
 // dopBaselineJump (natural-log amplitude, about 2.6 dB) is how far the local
 // level must sit from the whole-clip level before it is used: a few seconds
 // give a noisier level than the whole clip, so it is used only where a tone
 // is plainly present for part of the clip.
-var dopBaselineJump = 0.3
+const dopBaselineJump = 0.3
 
 // subtractBaseline removes each bin's typical level around each frame: the
 // median over dopBaselineSec either side, taken at anchors dopBaselineStep

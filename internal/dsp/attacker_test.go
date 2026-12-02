@@ -135,6 +135,9 @@ func TestAttackerFindsFlyoverInUnprotectedAudio(t *testing.T) {
 }
 
 func TestDefencesDefeatDopplerFit(t *testing.T) {
+	if testing.Short() {
+		t.Skip("scene-level attack skipped in -short")
+	}
 	defences := map[string]func(PCM) PCM{
 		"strip": func(p PCM) PCM { o, _ := Strip(p, StripOptions{Seed: 21}); return o },
 		"destroy-noise": func(p PCM) PCM {

@@ -33,5 +33,8 @@ layout widths, and light/dark token parity.
 ## Working method
 
 1. Narrowest failing test first.
-2. Then package tests for the touched area.
-3. Then `make test` / frontend / `make desktop` as needed.
+2. Then package tests for the touched area, or `make test-quick` while
+   iterating.
+3. Then `make test` (full, includes the scene-level attacks) / frontend /
+   `make desktop` before a checkpoint. `-short` skips the attacks that catch
+   residue regressions, so it never stands in for the full run.

@@ -23,9 +23,10 @@ type StripOptions struct {
 	HighHz  float64
 	FFTSize int
 	Hop     int
-	// KeepTonal disables removal of long steady spectral lines inside the kept
-	// band (propeller/rotor/mains harmonics), including the fine-resolution
-	// pass and the Doppler pass search. Removal is on by default.
+	// KeepTonal turns off every detection-driven removal inside the kept band:
+	// long steady lines (propeller, rotor, mains harmonics) at both
+	// resolutions, the Doppler pass search and removal, and the
+	// ground-reflection fill. Removal is on by default.
 	KeepTonal bool
 	// TonalSeconds is how long a line must persist to be removed (default 1).
 	TonalSeconds float64
@@ -74,11 +75,12 @@ func (o *StripOptions) defaults() {
 	}
 }
 
-// Strip hard-zeros spectral content outside [LowHz, HighHz], then removes long
-// steady lines inside it. Soft attenuation is intentionally avoided so muted
-// bands cannot be boosted back. After removal it bends every frequency
-// slightly (the wobble), lays a noise bed over the kept band and, with
-// Decoy, adds false passes.
+// Strip hard-zeros spectral content outside [LowHz, HighHz], after removing
+// Doppler passes and long steady lines inside it, then fills the
+// ground-reflection ripple. Soft attenuation is intentionally avoided so muted
+// bands cannot be boosted back. Wobble, Bed and Decoy (all off by default)
+// bend every frequency slightly, lay a noise bed over the kept band and add
+// false passes.
 func Strip(in PCM, opt StripOptions) (PCM, error) {
 	if err := in.validate(); err != nil {
 		return PCM{}, err
