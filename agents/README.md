@@ -40,6 +40,15 @@ Each skill is `agents/skills/<name>/SKILL.md` plus optional `reference.md`.
 | `noppler-pipeline` | Docker + ffmpeg extract/remux |
 | `noppler-dsp` | Strip / destroy transforms and golden tests |
 | `noppler-logging` | slog, log files, export/reveal |
+| `code-reuse` | Reuse-first workflow, duplication rules, this repo's `reuse-map.md` |
+| `quality-review` | Review procedure, smell catalog, severity, report format |
+| `go-standards` | Idiomatic Go 1.26 for implementation and review |
+| `typescript-standards` | TypeScript 6 for implementation and review |
+| `angular-standards` | Angular 22 for implementation and review |
+
+`code-reuse`, `quality-review` and the `*-standards` skills are shared verbatim
+with noppler, quarantini, mota and jevkit; only `code-reuse/reuse-map.md` is
+repo-specific. Improve the shared text in all four repositories together.
 
 ## Authoring rules
 

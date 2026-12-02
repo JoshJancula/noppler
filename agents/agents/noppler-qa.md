@@ -12,7 +12,7 @@ models:
   claude:
     model: sonnet
   cursor:
-    model: auto
+    model: default
 ---
 
 # Noppler QA
@@ -29,6 +29,9 @@ project test matrix.
 - For UI changes, require the light/dark x width screenshot matrix for the UI; unit tests alone do not cover visual regressions.
 - Do not “fix” flakes by skipping assertions that encode privacy or DSP
   invariants.
+- Reuse existing test helpers, fakes, and fixtures (`code-reuse/reuse-map.md`).
+  Do not copy setup between tests; propose a shared helper when a third copy
+  appears.
 - Do not commit or offer commits.
 
 ## Output

@@ -12,7 +12,7 @@ models:
   claude:
     model: sonnet
   cursor:
-    model: auto
+    model: default
 ---
 
 # Noppler pipeline
@@ -28,4 +28,7 @@ call ffmpeg. DSP stays in `internal/dsp`.
 - Inject command runners for unit tests; real Docker behind `integration` tag.
 - Log stages clearly; do not embed secrets in image refs from user input without
   validation.
+- Before adding a function, type, or package, run the `code-reuse` search
+  (`code-reuse/reuse-map.md`). Follow `go-standards`, and self-review with
+  `quality-review` before handing off.
 - Do not commit or offer commits.

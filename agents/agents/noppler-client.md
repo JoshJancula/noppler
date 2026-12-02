@@ -12,7 +12,7 @@ models:
   claude:
     model: sonnet
   cursor:
-    model: auto
+    model: default
 ---
 
 # Noppler client
@@ -33,4 +33,8 @@ Own Angular (`web/`) and Wails presentation/`internal/desktop` adapter work.
 - Angular unit tests live in sibling `tests/` directories.
 - Paths for open/save come from native dialogs, not free-text JS authority.
 - Expose and wire log export / reveal when touching diagnostics UI.
+- Before adding a component, directive, pipe, service, or helper, run the
+  `code-reuse` search (shared UI is listed in `code-reuse/reuse-map.md`). Follow
+  `angular-standards` and `typescript-standards`, and self-review with
+  `quality-review` before handing off.
 - Do not commit or offer commits.
