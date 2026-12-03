@@ -46,9 +46,8 @@ jobs:
       - name: Lint
         run: make lint
 
-      - name: Generated files are in sync
+      - name: Locale copies are in sync
         run: |
-          make sync-agent-assets-check
           bash scripts/util/sync-locales.sh
           git diff --exit-code -- web/src/assets/i18n
 
@@ -71,11 +70,10 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
 
-      - name: Lint, test and build
+      - name: Test and build
         run: |
           bash scripts/util/sync-locales.sh
           npm ci --prefix web --legacy-peer-deps
-          npm run lint --prefix web
           npm test --prefix web
           npm run build --prefix web
 

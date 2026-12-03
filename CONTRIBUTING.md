@@ -76,7 +76,7 @@ squash merge keeps only the PR title, so use rebase or merge commits when a
 PR's individual commits should each reach the changelog.
 
 [`ci.yml`](.github/workflows/ci.yml) runs on every PR: Go tests on Linux,
-macOS and Windows, lint, generated-file checks, the web tests, and the release
+macOS and Windows, lint, a locale sync check, the web tests, and the release
 archives for every platform the release ships.
 
 1. Every push to `main` updates a Release Please PR with the next version and
