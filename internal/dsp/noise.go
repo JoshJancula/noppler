@@ -138,7 +138,9 @@ func noiseFrames(src []float64, rate int) ([]noiseFrame, float64) {
 // noiseEvents finds swells and rumbles in src, in time order.
 func noiseEvents(src []float64, rate int) []NoiseFinding {
 	fr, fs := noiseFrames(src, rate)
-	if len(fr) < int(2/fs) {
+	// fs is 0 when there are no frames; converting the resulting +Inf to int
+	// differs by CPU, so stop before dividing.
+	if len(fr) == 0 || len(fr) < int(2/fs) {
 		return nil
 	}
 	rs := rumbles(fr, fs)
