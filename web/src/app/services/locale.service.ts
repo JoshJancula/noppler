@@ -6,7 +6,16 @@ const STORAGE_KEY = "noppler.locale";
 const DEFAULT_LOCALE = "en";
 
 /** Languages the app ships, each named in its own language. */
-export const SUPPORTED_LOCALES = [{ code: "en", name: "English" }] as const;
+export const SUPPORTED_LOCALES = [
+  { code: "en", name: "English" },
+  { code: "de", name: "Deutsch" },
+  { code: "es", name: "Español" },
+  { code: "fr", name: "Français" },
+  { code: "pl", name: "Polski" },
+  { code: "pt-BR", name: "Português (Brasil)" },
+  { code: "ru", name: "Русский" },
+  { code: "uk", name: "Українська" },
+] as const;
 
 export type LocaleCode = (typeof SUPPORTED_LOCALES)[number]["code"];
 
@@ -53,7 +62,8 @@ export class LocaleService {
    * Falls back to `key.other`, then to key itself for keys with no plural forms.
    */
   plural(key: string, count: number, params: Record<string, unknown> = {}): string {
-    const values = { ...params, count: this.formatNumber(count) };
+    // Keep any fraction so the shown number matches the form chosen for it.
+    const values = { ...params, count: this.formatNumber(count, 3) };
     const category = new Intl.PluralRules(this.active()).select(count);
     for (const candidate of [`${key}.${category}`, `${key}.other`]) {
       const text: string = this.translate.instant(candidate, values);
