@@ -35,12 +35,13 @@
         </h2>
         <select
           class="select-input"
-          [value]="locale()"
           (change)="onLangChange($event)"
           [attr.aria-labelledby]="'settings-language-label'"
         >
           @for (opt of languages; track opt.code) {
-            <option [value]="opt.code" [attr.lang]="opt.code">{{ opt.name }}</option>
+            <option [value]="opt.code" [attr.lang]="opt.code" [selected]="opt.code === locale()">
+              {{ opt.name }}
+            </option>
           }
         </select>
       </section>

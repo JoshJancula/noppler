@@ -30,6 +30,9 @@ function service(code: string, strings: Record<string, string>): LocaleService {
 describe("matchLocale", () => {
   it("prefers an exact match, then the base language, else English", () => {
     expect(matchLocale(["en-GB"])).toBe("en");
+    expect(matchLocale(["pt-PT"])).toBe("pt-BR");
+    expect(matchLocale(["xx", "uk-UA", "en"])).toBe("uk");
+    expect(matchLocale(["DE-at"])).toBe("de");
     expect(matchLocale(["xx", "en"])).toBe("en");
     expect(matchLocale(["xx-YY"])).toBe("en");
     expect(matchLocale([])).toBe("en");
@@ -44,6 +47,12 @@ describe("LocaleService.plural", () => {
     expect(l.plural("n", 1)).toBe("1 file");
     expect(l.plural("n", 2)).toBe("2 files");
     expect(l.plural("n", 1200)).toBe("1,200 files");
+  });
+
+  it("uses each language's own forms", () => {
+    const uk = { "n.one": "{{count}} файл", "n.few": "{{count}} файли", "n.many": "{{count}} файлів", "n.other": "{{count}} файла" };
+    const l = service("uk", uk);
+    expect([1, 2, 5, 21, 1.5].map((n) => l.plural("n", n))).toEqual(["1 файл", "2 файли", "5 файлів", "21 файл", "1,5 файла"]);
   });
 
   it("falls back to other, then to the plain key", () => {
