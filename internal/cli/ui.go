@@ -29,7 +29,7 @@ func uiCommand() *cobra.Command {
 			if err := child.Process.Release(); err != nil {
 				return err
 			}
-			_, err = fmt.Fprintln(cmd.OutOrStdout(), "Opened noppler desktop.")
+			_, err = fmt.Fprintln(cmd.OutOrStdout(), "Opened Noppler desktop.")
 			return err
 		},
 	}
@@ -92,5 +92,5 @@ func desktopExecutable(binDir, home, goos string) (string, error) {
 	if p, err := exec.LookPath("noppler-desktop"); err == nil {
 		return p, nil
 	}
-	return "", errors.New("desktop UI not found; install with ./scripts/build/build-with-docker.sh --desktop --install (or set NOPPLER_DESKTOP_BIN)")
+	return "", errors.New("desktop UI not found; install it with the installer's --desktop option (or set NOPPLER_DESKTOP_BIN)")
 }

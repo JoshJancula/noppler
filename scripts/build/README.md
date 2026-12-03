@@ -3,7 +3,9 @@
 | Script | Role |
 |--------|------|
 | `build-with-docker.sh` | Primary: Docker toolchain CLI (+ optional desktop / runtime image / install) |
-| `build-desktop.sh` | Native Wails packaging (host CGO); usually via `build-with-docker.sh --desktop` |
+| `build-desktop.sh` | Native desktop app build for macOS, Linux or Windows (MSYS2) |
 | `docker-image.sh` | Local `noppler:local` runtime image (CLI + ffmpeg) |
+| `build-ffmpeg.sh` | Pinned LGPL ffmpeg and ffprobe for release archives |
+| `package-release.sh` | Release archives for the host platform, used by `release.yml` |
 
 Do not put integration tests here — use `scripts/test/`.

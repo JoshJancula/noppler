@@ -49,3 +49,7 @@ web/.angular/
 desktop/assets/build/
 web/node_modules/
 web/dist/
+
+# Release archives (scripts/build/package-release.sh)
+/dist/
+__pycache__/
