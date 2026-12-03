@@ -1,4 +1,4 @@
-# noppler
+# Noppler
 
 Local-first tool that processes video or audio to disrupt Doppler-style
 geolocation from background aircraft, propeller and engine sounds, and strips
@@ -7,22 +7,43 @@ location metadata from photos and videos.
 It raises the cost of matching a recording to a time and place. It does not
 make a recording undetectable or guarantee that no location cue is left.
 
-## Requirements
-
-- Docker (video and audio processing run ffmpeg in the `noppler:local` image)
-- To build from source: Go 1.26+, and Node.js 22.22.3+ or 24.x for the desktop UI
-
 ## Install
 
+macOS and Linux:
+
 ```bash
-./scripts/build/build-with-docker.sh --install             # CLI to ~/.local/bin
-./scripts/build/build-with-docker.sh --desktop --install   # also the desktop app
+curl -fsSL https://raw.githubusercontent.com/JoshJancula/noppler/main/install.sh | sh                   # CLI
+curl -fsSL https://raw.githubusercontent.com/JoshJancula/noppler/main/install.sh | sh -s -- --desktop  # CLI and desktop app
 ```
 
-`--install` puts the CLI in `~/.local/bin` (`NOPPLER_INSTALL_DIR` overrides)
-and, with `--desktop` on macOS, the app in `~/Applications/noppler.app`
-(`NOPPLER_APP_INSTALL_DIR` overrides). The `noppler:local` runtime image is
-built as well.
+Windows (PowerShell):
+
+```powershell
+irm https://raw.githubusercontent.com/JoshJancula/noppler/main/install.ps1 | iex                                                  # CLI
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/JoshJancula/noppler/main/install.ps1))) -Desktop   # CLI and desktop app
+```
+
+Releases include ffmpeg, so you do not need Docker or anything else. The
+installer checks the download against the release checksums.
+
+| | CLI | Desktop app |
+|---|---|---|
+| macOS | `~/.local/bin/noppler` | `~/Applications/noppler.app` |
+| Linux | `~/.local/bin/noppler` | Applications menu |
+| Windows | `noppler` on your PATH | Start menu |
+
+On Linux the desktop app needs WebKitGTK 4.1. The installer tells you if it
+is missing:
+
+| Distribution | Command |
+|--------------|---------|
+| Ubuntu, Debian | `sudo apt install libwebkit2gtk-4.1-0` |
+| Fedora | `sudo dnf install webkit2gtk4.1` |
+| Arch | `sudo pacman -S webkit2gtk-4.1` |
+| openSUSE | `sudo zypper install libwebkit2gtk-4_1-0` |
+
+To build from source instead, see [CONTRIBUTING.md](CONTRIBUTING.md). A source
+build needs ffmpeg and ffprobe on your PATH, or Docker.
 
 ## Use
 
@@ -31,7 +52,7 @@ Desktop: open `noppler.app`, or run `noppler ui`.
 CLI:
 
 ```bash
-noppler doctor                                   # check Docker and the runtime image
+noppler doctor                                   # check that ffmpeg is available
 noppler process -i in.mp4 --mode strip           # writes in_noppler.mp4
 noppler process -i in.mp4 --mode destroy --strategy warp
 noppler process -i in.mp4 --mode destroy --decoy # adds false passes

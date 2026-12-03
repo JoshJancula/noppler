@@ -34,6 +34,8 @@ phases — stop after each reviewable checkpoint for user testing.
    Make the smallest change that fully solves the task. Extend shared code
    rather than copying it. Delete code your change makes dead. Do not
    reimplement DSP in Angular. Do not weaken privacy or honest-claims language.
+   For docs and comments, follow `docs-standards`, and update the docs that
+   describe code you change.
 5. **Self-review** — Run `quality-review` on your own diff. Fix blocker,
    major, and minor findings within the task.
 6. **Validate** — Run the narrowest relevant tests, then needed aggregates. Use the project test commands.

@@ -9,12 +9,16 @@ make desktop          # Angular UI, then the Wails app (host CGO)
 ./scripts/build/build-with-docker.sh [--desktop] [--install]   # pinned toolchain
 ```
 
+`--install` puts the CLI in `~/.local/bin` and, with `--desktop` on macOS, the
+app in `~/Applications/noppler.app`. A source build uses ffmpeg and ffprobe
+from your PATH, or Docker when they are missing.
+
 ## Test
 
 ```bash
 make test-quick                    # Go, skips the scene-level attacks (~2 min)
 make test                          # Go, all packages (~11 min)
-make lint                          # golangci-lint
+make lint                          # golangci-lint (PATH, GOPATH/bin, else the pinned version via go run)
 npm test --prefix web              # Angular specs (sibling tests/ directories)
 NOPPLER_ATTACK=full go test -run TestAttackerMatrix -timeout 2h ./internal/dsp
 ```
@@ -35,17 +39,22 @@ datasets or source media.
 
 ## Layout
 
+[docs/architecture.md](docs/architecture.md) explains how the pieces fit
+together: how a file is processed, where ffmpeg runs, the DSP stages and the
+desktop flow. Read it before a change that touches more than one package.
+
 | Path | Role |
 |------|------|
-| `cmd/noppler`, `internal/cli` | CLI |
-| `internal/dsp` | Pure-Go strip / destroy / analyze |
-| `internal/ffmpeg` | Docker or in-container probe, extract, remux |
-| `internal/pipeline` | Orchestration |
-| `internal/scrub` | Photo and video metadata removal |
-| `internal/desktop` | Wails service adapter |
-| `desktop/` | Wails host (separate module) |
-| `web/` | Angular UI (no DSP) |
-| `agents/` | Coding-agent skills and agents |
+| [`cmd/noppler`](cmd/noppler), [`internal/cli`](internal/cli) | CLI |
+| [`internal/pipeline`](internal/pipeline) | Takes one file through probe, extract, DSP and remux |
+| [`internal/dsp`](internal/dsp) | Strip, destroy and analyze in pure Go ([`yamnet`](internal/dsp/yamnet): sound classifier) |
+| [`internal/ffmpeg`](internal/ffmpeg) | ffprobe and ffmpeg, in Docker or in the container |
+| [`internal/scrub`](internal/scrub) | Photo, video and audio metadata removal |
+| [`internal/desktop`](internal/desktop) | The service the desktop UI calls |
+| [`internal/paths`](internal/paths), [`applog`](internal/applog), [`history`](internal/history), [`i18n`](internal/i18n) | Folders and atomic writes, logs, run history, strings |
+| [`desktop/`](desktop) | Wails app (separate Go module) |
+| [`web/`](web) | Angular UI (no DSP) |
+| [`agents/`](agents) | Coding-agent skills and agents |
 
 ## Conventions
 
@@ -55,3 +64,36 @@ datasets or source media.
   (`make sync-agent-assets-check` checks drift).
 - Scripts are split by role: `scripts/build`, `scripts/test`, `scripts/util`.
 - Project license is MIT. Flag GPL, AGPL and LGPL dependencies before use.
+
+## Releases
+
+Commit messages and PR titles follow [Conventional Commits](https://www.conventionalcommits.org/)
+(`feat:`, `fix:`, `perf:`, `docs:`, `refactor:`, `chore:` and so on). Only
+`feat`, `fix`, `perf`, `security` and `revert` appear in the changelog. A
+squash merge keeps only the PR title, so use rebase or merge commits when a
+PR's individual commits should each reach the changelog.
+
+[`ci.yml`](.github/workflows/ci.yml) runs on every PR: Go tests on Linux,
+macOS and Windows, lint, generated-file checks, the web tests, and release
+archives built for Linux, macOS and Windows.
+
+1. Every push to `main` updates a Release Please PR with the next version and
+   its `CHANGELOG.md` entry. Edit that entry in the PR if it needs rewording.
+2. Merging the PR tags the release, and
+   [`release.yml`](.github/workflows/release.yml) builds and publishes it:
+   ffmpeg, the CLI and the desktop app on each platform, then checksums, SBOMs
+   and a cosign signature. The release notes are the reviewed changelog entry.
+3. The workflow then installs the release with `install.sh` and `install.ps1`
+   and checks that `noppler doctor` uses the bundled ffmpeg.
+
+ffmpeg and its codec libraries are pinned, with checksums, in
+[`build-ffmpeg.sh`](scripts/build/build-ffmpeg.sh). The build is LGPL only
+and fails if configure reports another license. Changing the script rebuilds
+ffmpeg in CI; otherwise the cached build is reused. To build the release
+archives for your own platform:
+
+```bash
+scripts/build/build-ffmpeg.sh build/ffmpeg
+make frontend
+VERSION=0.0.0-dev FFMPEG_DIR=build/ffmpeg scripts/build/package-release.sh   # writes dist/
+```
