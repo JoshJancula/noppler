@@ -46,10 +46,6 @@ Each skill is `agents/skills/<name>/SKILL.md` plus optional `reference.md`.
 | `typescript-standards` | TypeScript 6 for implementation and review |
 | `angular-standards` | Angular 22 for implementation and review |
 
-`code-reuse`, `quality-review` and the `*-standards` skills are shared verbatim
-with noppler, quarantini, mota and jevkit; only `code-reuse/reuse-map.md` is
-repo-specific. Improve the shared text in all four repositories together.
-
 ## Authoring rules
 
 - Agents = role and posture. Skills = domain playbooks with trigger-rich

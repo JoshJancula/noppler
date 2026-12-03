@@ -16,9 +16,9 @@ web/src/assets/i18n/   # generated
 
 ## Error payload
 
-Mirror quarantini `AppErrorPayload`: message, context, operation, tab,
-timestamp, platform, locale, userAgent, details, cause. Build via
-`appErrorFromUnknown`.
+Use `AppErrorPayload` in `web/src/app/models/app-error.ts`: message, context,
+operation, tab, timestamp, platform, locale, userAgent, details, cause. Build
+it with `appErrorFromUnknown`.
 
 ## Banned pattern
 
