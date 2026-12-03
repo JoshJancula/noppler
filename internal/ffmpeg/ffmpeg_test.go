@@ -3,6 +3,8 @@ package ffmpeg
 import (
 	"context"
 	"errors"
+	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -58,7 +60,7 @@ func TestDockerToolArgs(t *testing.T) {
 	c, err := New(Options{
 		WorkDir:     work,
 		Image:       "noppler:test",
-		InContainer: boolPtr(false),
+		InContainer: new(false),
 		LookPath:    func(string) (string, error) { return "/bin/docker", nil },
 		RunDocker: func(_ context.Context, args ...string) ([]byte, error) {
 			got = append([]string{}, args...)
@@ -161,7 +163,7 @@ func TestDoctorDockerMissingImage(t *testing.T) {
 	c, err := New(Options{
 		WorkDir:     t.TempDir(),
 		Image:       "noppler:missing",
-		InContainer: boolPtr(false),
+		InContainer: new(false),
 		LookPath:    func(string) (string, error) { return "docker", nil },
 		RunDocker: func(_ context.Context, args ...string) ([]byte, error) {
 			if len(args) > 0 && args[0] == "version" {
@@ -182,20 +184,14 @@ func TestDoctorDockerMissingImage(t *testing.T) {
 	}
 }
 
-func boolPtr(v bool) *bool { return &v }
-
-type simpleErr string
-
-func (e simpleErr) Error() string { return string(e) }
-
-const errUnavailable = simpleErr("unavailable")
+var errUnavailable = errors.New("unavailable")
 
 func TestStripAndRemuxDropMetadata(t *testing.T) {
 	work := t.TempDir()
 	var calls [][]string
 	c, err := New(Options{
 		WorkDir:     work,
-		InContainer: boolPtr(true),
+		InContainer: new(true),
 		LookPath:    func(name string) (string, error) { return "/usr/bin/" + name, nil },
 		Run: func(_ context.Context, _ string, args ...string) ([]byte, error) {
 			calls = append(calls, append([]string{}, args...))
@@ -244,8 +240,8 @@ func TestResolveRuntimeImageFallsBackToLocal(t *testing.T) {
 	var inspected []string
 	c, err := New(Options{
 		WorkDir:     work,
-		InContainer: boolPtr(false),
-		LookPath:    func(string) (string, error) { return "/bin/docker", nil },
+		InContainer: new(false),
+		LookPath:    dockerOnly,
 		RunDocker: func(_ context.Context, args ...string) ([]byte, error) {
 			if len(args) >= 3 && args[0] == "image" && args[1] == "inspect" {
 				inspected = append(inspected, args[2])
@@ -270,7 +266,7 @@ func TestResolveRuntimeImageKeepsExplicit(t *testing.T) {
 	c, err := New(Options{
 		WorkDir:     work,
 		Image:       "custom:tag",
-		InContainer: boolPtr(false),
+		InContainer: new(false),
 		LookPath:    func(string) (string, error) { return "/bin/docker", nil },
 		RunDocker: func(_ context.Context, args ...string) ([]byte, error) {
 			t.Fatalf("unexpected docker call: %v", args)
@@ -308,5 +304,143 @@ func TestMissingImageGivesClearError(t *testing.T) {
 	}
 	if ran {
 		t.Fatal("docker run must not be attempted without the image")
+	}
+}
+
+func TestAudioEncodeArgs(t *testing.T) {
+	cases := map[string]string{
+		"out.wav":  "pcm_s16le",
+		"out.mp3":  "libmp3lame",
+		"out.flac": "flac",
+		"out.m4a":  "aac",
+		"out.ogg":  "libvorbis",
+	}
+	for path, want := range cases {
+		args := audioEncodeArgs(path)
+		found := false
+		for i, a := range args {
+			if a == "-c:a" && i+1 < len(args) && args[i+1] == want {
+				found = true
+				break
+			}
+		}
+		if !found {
+			t.Fatalf("%s: %#v", path, args)
+		}
+	}
+}
+
+// dockerOnly finds docker and nothing else on PATH.
+func dockerOnly(name string) (string, error) {
+	if name == "docker" {
+		return "/bin/docker", nil
+	}
+	return "", exec.ErrNotFound
+}
+
+// fakeTools writes empty ffmpeg and ffprobe files into dir.
+func fakeTools(t *testing.T, dir string) {
+	t.Helper()
+	for _, tool := range []string{"ffmpeg", "ffprobe"} {
+		if err := os.WriteFile(toolPath(dir, tool), nil, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestBackendSelection(t *testing.T) {
+	// Resolved up front: macOS temp dirs sit behind the /var symlink.
+	tempDir := func() string {
+		d, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	bundled := tempDir()
+	fakeTools(t, bundled)
+	app := tempDir()
+	for _, d := range []string{"MacOS", "Resources"} {
+		if err := os.MkdirAll(filepath.Join(app, d), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fakeTools(t, filepath.Join(app, "Resources"))
+	for _, exe := range []string{filepath.Join(bundled, "noppler"), filepath.Join(app, "MacOS", "noppler")} {
+		if err := os.WriteFile(exe, nil, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := filepath.Join(t.TempDir(), "noppler")
+	if err := os.Symlink(filepath.Join(bundled, "noppler"), link); err != nil {
+		t.Fatal(err)
+	}
+	onPath := func(name string) (string, error) { return "/usr/bin/" + name, nil }
+	empty := tempDir()
+	for _, tc := range []struct {
+		name   string
+		exe    string
+		env    map[string]string
+		image  string
+		look   func(string) (string, error)
+		binDir string // "" with local=true means PATH
+		local  bool
+	}{
+		{"bundled beside the executable", filepath.Join(bundled, "noppler"), nil, "", dockerOnly, bundled, true},
+		{"bundled behind a symlink", link, nil, "", dockerOnly, bundled, true},
+		{"macOS app Resources", filepath.Join(app, "MacOS", "noppler"), nil, "", dockerOnly, filepath.Join(app, "MacOS", "..", "Resources"), true},
+		{"env dir wins over bundled", filepath.Join(bundled, "noppler"), map[string]string{"NOPPLER_FFMPEG_DIR": "/opt/ff"}, "", dockerOnly, "/opt/ff", true},
+		{"PATH when nothing is bundled", filepath.Join(empty, "noppler"), nil, "", onPath, "", true},
+		{"Docker when ffmpeg is nowhere", filepath.Join(empty, "noppler"), nil, "", dockerOnly, "", false},
+		{"explicit image means Docker", filepath.Join(bundled, "noppler"), nil, "custom:tag", onPath, "", false},
+		{"env image means Docker", filepath.Join(bundled, "noppler"), map[string]string{"NOPPLER_FFMPEG_IMAGE": "custom:tag"}, "", onPath, "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, err := New(Options{
+				Image:       tc.image,
+				WorkDir:     t.TempDir(),
+				InContainer: new(false),
+				LookPath:    tc.look,
+				Getenv:      func(k string) string { return tc.env[k] },
+				Executable:  func() (string, error) { return tc.exe, nil },
+				RunDocker:   func(context.Context, ...string) ([]byte, error) { return nil, errUnavailable },
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c.local != tc.local || c.binDir != tc.binDir {
+				t.Fatalf("local=%v binDir=%q, want local=%v binDir=%q", c.local, c.binDir, tc.local, tc.binDir)
+			}
+			if !tc.local && c.Image() == "" {
+				t.Fatal("Docker backend without an image")
+			}
+		})
+	}
+}
+
+func TestBundledToolsRun(t *testing.T) {
+	dir := t.TempDir()
+	fakeTools(t, dir)
+	var ran []string
+	c, err := New(Options{
+		InContainer: new(false),
+		LookPath:    dockerOnly,
+		Getenv:      func(string) string { return "" },
+		Executable:  func() (string, error) { return filepath.Join(dir, "noppler"), nil },
+		Run: func(_ context.Context, name string, _ ...string) ([]byte, error) {
+			ran = append(ran, name)
+			return []byte("ffmpeg version 7.1\n"), nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.ExtractWAV(context.Background(), "in.mp4", "out.wav"); err != nil {
+		t.Fatal(err)
+	}
+	r := c.Doctor(context.Background())
+	want := toolPath(dir, "ffmpeg")
+	if ran[0] != want || !r.OK || r.Mode != "local" || r.FFmpegPath != want {
+		t.Fatalf("ran %v, doctor %+v", ran, r)
 	}
 }

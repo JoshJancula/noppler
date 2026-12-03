@@ -22,8 +22,9 @@ call ffmpeg. DSP stays in `internal/dsp`.
 
 ## Rules
 
-- FFmpeg runs via ephemeral `docker run` on the host, or direct `os/exec` when
-  already inside the runtime image. No host-native ffmpeg path in v1.
+- FFmpeg runs directly from the bundled copy or PATH, else via ephemeral
+  `docker run`, or directly when already inside the runtime image. End users
+  must not need Docker.
 - Bind-mount only private work directories — never the user’s entire home.
 - Inject command runners for unit tests; real Docker behind `integration` tag.
 - Log stages clearly; do not embed secrets in image refs from user input without

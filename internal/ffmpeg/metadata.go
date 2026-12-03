@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"path/filepath"
+	"strings"
 )
 
 // metadataStripArgs drop global, per-stream, and chapter metadata and suppress
@@ -72,14 +74,7 @@ type metaPayload struct {
 
 // Metadata reads container, stream, and chapter tags with ffprobe.
 func (c *Client) Metadata(ctx context.Context, mediaPath string) (MediaMeta, error) {
-	out, err := c.tool(ctx, "ffprobe",
-		"-v", "quiet",
-		"-print_format", "json",
-		"-show_format",
-		"-show_streams",
-		"-show_chapters",
-		mediaPath,
-	)
+	out, err := c.ffprobe(ctx, mediaPath, "-show_chapters")
 	if err != nil {
 		return MediaMeta{}, err
 	}
@@ -104,7 +99,6 @@ func parseMetadata(raw []byte) (MediaMeta, error) {
 // re-encoded.
 func (c *Client) StripMetadata(ctx context.Context, inputMedia, outputMedia string, videoCodecs []string) error {
 	args := []string{
-		"-y",
 		"-i", inputMedia,
 		"-map", "0",
 		"-map", "-0:d?",
@@ -112,8 +106,58 @@ func (c *Client) StripMetadata(ctx context.Context, inputMedia, outputMedia stri
 		"-c", "copy",
 	}
 	args = append(args, seiStripArgs(videoCodecs)...)
-	args = append(args, metadataStripArgs...)
-	args = append(args, outputMedia)
-	_, err := c.tool(ctx, "ffmpeg", args...)
-	return err
+	return c.ffmpegTo(ctx, outputMedia, append(args, metadataStripArgs...)...)
+}
+
+// ExtractWAV demuxes audio to PCM WAV (s16le).
+func (c *Client) ExtractWAV(ctx context.Context, inputMedia, outputWAV string) error {
+	return c.ffmpegTo(ctx, outputWAV,
+		"-i", inputMedia,
+		"-vn",
+		"-acodec", "pcm_s16le",
+	)
+}
+
+// Remux copies the video stream from mediaIn and replaces audio with audioWAV.
+// Container, stream, and chapter metadata (including GPS location tags) and
+// SEI messages in H.264/HEVC video are dropped so the processed file does not
+// carry the source's location. videoCodec is mediaIn's first video codec.
+// mediaIn must contain a video stream; use EncodeAudio for audio-only inputs.
+func (c *Client) Remux(ctx context.Context, mediaIn, audioWAV, outputMedia, videoCodec string) error {
+	args := []string{
+		"-i", mediaIn,
+		"-i", audioWAV,
+		"-map", "0:v:0",
+		"-map", "1:a:0",
+		"-c:v", "copy",
+		"-c:a", "aac",
+		"-b:a", "192k",
+		"-shortest",
+	}
+	args = append(args, seiStripArgs([]string{videoCodec})...)
+	return c.ffmpegTo(ctx, outputMedia, append(args, metadataStripArgs...)...)
+}
+
+// EncodeAudio writes processed WAV audio to outputMedia using a codec suited
+// to the destination extension (audio-only files; no video stream).
+func (c *Client) EncodeAudio(ctx context.Context, audioWAV, outputMedia string) error {
+	args := append([]string{"-i", audioWAV}, audioEncodeArgs(outputMedia)...)
+	return c.ffmpegTo(ctx, outputMedia, append(args, metadataStripArgs...)...)
+}
+
+func audioEncodeArgs(outputMedia string) []string {
+	switch strings.ToLower(filepath.Ext(outputMedia)) {
+	case ".wav":
+		return []string{"-c:a", "pcm_s16le"}
+	case ".flac":
+		return []string{"-c:a", "flac"}
+	case ".mp3":
+		return []string{"-c:a", "libmp3lame", "-b:a", "192k"}
+	case ".ogg":
+		return []string{"-c:a", "libvorbis", "-q:a", "5"}
+	case ".aiff", ".aif":
+		return []string{"-c:a", "pcm_s16be"}
+	default:
+		return []string{"-c:a", "aac", "-b:a", "192k"}
+	}
 }

@@ -17,6 +17,7 @@ globs:
 # Noppler product context
 
 Read the callers you are about to change. Package map: [reference.md](reference.md).
+How a run flows through the packages: `docs/architecture.md`.
 Privacy: `noppler-privacy`.
 
 ## Decision tree
@@ -25,7 +26,7 @@ Privacy: `noppler-privacy`.
    remux. Goal: nothing left to amplify in propeller/hum bands.
 2. **Process / destroy** — extract audio → noise or warp low-band continuity →
    remux. Ambient audio remains subjectively usable.
-3. **Doctor** — Docker reachable, image present/pullable, ffmpeg version, log
+3. **Doctor** — which ffmpeg runs (bundled, PATH or Docker), its version, log
    paths. Never “fixes” media.
 4. **Logs** — show/export/reveal diagnostics for support. No automatic upload.
 5. **UI** — Wails + Angular present options/progress/errors; Go owns processing.
@@ -37,8 +38,8 @@ Privacy: `noppler-privacy`.
 - Go owns DSP and pipeline decisions. Angular collects intent and displays
   results.
 - `desktop/` is a separate Wails module. Root CLI stays CGO-free.
-- Docker runtime image ships `noppler` + ffmpeg. Processing requires Docker
-  (host) or the in-container path.
+- Processing uses bundled ffmpeg, else ffmpeg on PATH, else the Docker runtime
+  image. End users must not need Docker.
 
 ## Before editing
 

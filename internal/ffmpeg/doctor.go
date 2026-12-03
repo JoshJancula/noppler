@@ -3,7 +3,7 @@ package ffmpeg
 import (
 	"context"
 	"fmt"
-	"os/exec"
+	"os"
 	"strings"
 	"time"
 )
@@ -17,11 +17,12 @@ type DoctorReport struct {
 	DockerOK   bool     `json:"docker_ok"`
 	ImageOK    bool     `json:"image_ok"`
 	FFmpegOK   bool     `json:"ffmpeg_ok"`
+	FFmpegPath string   `json:"ffmpeg_path,omitempty"`
 	FFmpegVer  string   `json:"ffmpeg_version,omitempty"`
 	Notes      []string `json:"notes,omitempty"`
 }
 
-// Doctor checks Docker/image or local ffmpeg depending on mode.
+// Doctor checks the ffmpeg backend New chose: local binaries or Docker.
 func (c *Client) Doctor(ctx context.Context) DoctorReport {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
@@ -37,18 +38,21 @@ func (c *Client) Doctor(ctx context.Context) DoctorReport {
 }
 
 func (c *Client) doctorLocal(ctx context.Context, r *DoctorReport) bool {
-	path, err := c.lookPath("ffmpeg")
-	if err != nil {
-		r.Notes = append(r.Notes, "ffmpeg missing on PATH")
-		return false
+	for _, tool := range []string{"ffprobe", "ffmpeg"} {
+		path, err := c.localTool(tool)
+		if err != nil {
+			r.Notes = append(r.Notes, err.Error())
+			return false
+		}
+		out, err := c.run(ctx, path, "-version")
+		if err != nil {
+			r.Notes = append(r.Notes, fmt.Sprintf("%s -version failed: %v", path, err))
+			return false
+		}
+		if tool == "ffmpeg" {
+			r.FFmpegOK, r.FFmpegPath, r.FFmpegVer = true, path, firstLine(string(out))
+		}
 	}
-	r.FFmpegOK = true
-	out, err := c.run(ctx, path, "-version")
-	if err != nil {
-		r.Notes = append(r.Notes, "ffmpeg -version failed")
-		return false
-	}
-	r.FFmpegVer = firstLine(string(out))
 	return true
 }
 
@@ -64,19 +68,16 @@ func (c *Client) doctorDocker(ctx context.Context, r *DoctorReport) bool {
 		return false
 	}
 	r.DockerOK = true
-	if _, err := c.runDocker(ctx, "image", "inspect", c.image); err != nil {
+	_, err = c.runDocker(ctx, "image", "inspect", c.image)
+	r.ImageOK = err == nil
+	if !r.ImageOK {
 		r.Notes = append(r.Notes, fmt.Sprintf("image %s not present locally; pull or make docker-image", c.image))
-		// Not fatal for doctor OK? Plan said present or pullable. Mark ImageOK false but allow soft fail.
-		r.ImageOK = false
-	} else {
-		r.ImageOK = true
 	}
 	// Best-effort ffmpeg version via the image when present.
 	if r.ImageOK {
 		out, err := c.runDocker(ctx, "run", "--rm", "--entrypoint", "ffmpeg", c.image, "-version")
 		if err != nil {
 			r.Notes = append(r.Notes, "ffmpeg inside image failed")
-			r.FFmpegOK = false
 		} else {
 			r.FFmpegOK = true
 			r.FFmpegVer = firstLine(string(out))
@@ -86,24 +87,9 @@ func (c *Client) doctorDocker(ctx context.Context, r *DoctorReport) bool {
 	return r.DockerOK && r.ImageOK && r.FFmpegOK
 }
 
-// DefaultDoctor builds a temporary client for CLI doctor without a work dir.
+// DefaultDoctor checks the backend processing would use.
 func DefaultDoctor(ctx context.Context, getenv func(string) string) DoctorReport {
-	if getenv == nil {
-		getenv = func(string) string { return "" }
-	}
-	inCont := detectInContainer(getenv)
-	opts := Options{Getenv: getenv, LookPath: exec.LookPath}
-	if inCont {
-		t := true
-		opts.InContainer = &t
-		opts.ForceLocal = true
-	} else {
-		// Docker doctor does not need WorkDir.
-		opts.WorkDir = "/tmp"
-		f := false
-		opts.InContainer = &f
-	}
-	c, err := New(opts)
+	c, err := New(Options{Getenv: getenv, WorkDir: os.TempDir()})
 	if err != nil {
 		return DoctorReport{OK: false, Notes: []string{err.Error()}}
 	}
@@ -111,9 +97,6 @@ func DefaultDoctor(ctx context.Context, getenv func(string) string) DoctorReport
 }
 
 func firstLine(s string) string {
-	s = strings.TrimSpace(s)
-	if i := strings.IndexByte(s, '\n'); i >= 0 {
-		s = s[:i]
-	}
+	s, _, _ = strings.Cut(strings.TrimSpace(s), "\n")
 	return strings.TrimSpace(s)
 }
