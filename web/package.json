@@ -9,8 +9,7 @@
   },
   "scripts": {
     "build": "ng build",
-    "test": "ng test --watch=false",
-    "lint": "ng lint"
+    "test": "ng test --watch=false"
   },
   "dependencies": {
     "@angular/common": "22.2.3",
