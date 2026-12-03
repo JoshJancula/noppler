@@ -2,14 +2,15 @@
 package i18n
 
 import (
-	_ "embed"
+	"embed"
 	"encoding/json"
+	"path"
 	"strings"
 	"sync"
 )
 
-//go:embed locales/en.json
-var enJSON []byte
+//go:embed locales/*.json
+var locales embed.FS
 
 var (
 	mu      sync.RWMutex
@@ -17,7 +18,16 @@ var (
 )
 
 func init() {
-	_ = LoadBytes("en", enJSON)
+	entries, _ := locales.ReadDir("locales")
+	for _, e := range entries {
+		raw, err := locales.ReadFile("locales/" + e.Name())
+		if err != nil {
+			panic(err)
+		}
+		if err := LoadBytes(strings.TrimSuffix(e.Name(), path.Ext(e.Name())), raw); err != nil {
+			panic("i18n: " + e.Name() + ": " + err.Error())
+		}
+	}
 }
 
 // LoadBytes parses a locale catalog from JSON object string values.

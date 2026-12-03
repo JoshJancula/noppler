@@ -15,7 +15,7 @@ import { TranslatePipe, TranslateService } from "@ngx-translate/core";
 import { LogPolicy } from "../../models/bridge";
 import { ApiService } from "../../services/api.service";
 import { FeedbackService } from "../../services/feedback.service";
-import { LocaleService } from "../../services/locale.service";
+import { LocaleService, SUPPORTED_LOCALES } from "../../services/locale.service";
 import { ThemePreference, ThemeService } from "../../services/theme.service";
 import {
   clampMatchIndex,
@@ -66,7 +66,7 @@ export class SettingsPage implements OnInit, OnDestroy {
   readonly policyBusy = signal(false);
   readonly policyOpen = signal(false);
 
-  readonly languages = [{ code: "en", labelKey: "settings.language.en" }];
+  readonly languages = SUPPORTED_LOCALES;
   readonly themes = [
     { value: "light", icon: "sunny-outline" },
     { value: "dark", icon: "moon-outline" },

@@ -16,7 +16,9 @@ import {
 import { AudioChartsComponent } from "../../components/audio-charts/audio-charts.component";
 import { mediaKind } from "../../components/audio-charts/chart-math";
 import { ApiService } from "../../services/api.service";
+import { PluralPipe } from "../../pipes/plural.pipe";
 import { FeedbackService } from "../../services/feedback.service";
+import { LocaleService } from "../../services/locale.service";
 
 const IMAGE_EXT = new Set([
   "jpg",
@@ -90,6 +92,7 @@ function roundDistance(m: number): number {
     IonSegmentButton,
     IonToggle,
     NgTemplateOutlet,
+    PluralPipe,
     TranslatePipe,
   ],
   templateUrl: "./process.page.html",
@@ -98,6 +101,7 @@ export class ProcessPage implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
   private readonly feedback = inject(FeedbackService);
   private readonly translate = inject(TranslateService);
+  private readonly locale = inject(LocaleService);
   private unsub: (() => void) | null = null;
 
   readonly view = signal<PageView>("form");
@@ -258,7 +262,10 @@ export class ProcessPage implements OnInit, OnDestroy {
     return { files: rs.length - failed, items, location, failed, scrubbed };
   });
 
+  readonly fixed = (n: number, digits: number) => this.locale.formatFixed(n, digits);
   readonly successTitleKey = computed(() => SUCCESS_TITLE[this.successKind()]);
+  /** "Found 3 items in 2 files", with both counts pluralised for the language. */
+  readonly scrubTitle = computed(() => this.scrubCountTitle(this.successKind() === "inspect" ? "inspect" : "scrub"));
 
   readonly actionOptions = [
     { id: "inspect", icon: "search-outline", on: this.inspect, toggle: () => this.toggleInspect() },
@@ -623,10 +630,7 @@ export class ProcessPage implements OnInit, OnDestroy {
       void this.feedback.success(this.translate.instant(`process.success.${toast}_toast`));
     } else if (res.InspectOnly) {
       void this.feedback.success(
-        this.translate.instant("scrub.summary.found", {
-          count: this.scrubSummary().items,
-          files: this.scrubSummary().files,
-        }),
+        this.scrubCountTitle("inspect"),
       );
     }
   }
@@ -711,37 +715,38 @@ export class ProcessPage implements OnInit, OnDestroy {
    */
   takeaways(a: AnalyzeResult, processed = false): { text: string; warn: boolean }[] {
     const t = (key: string, params?: Record<string, unknown>) => this.translate.instant(key, params);
+    const n = (key: string, count: number) => this.locale.plural(key, count);
     const out: { text: string; warn: boolean }[] = [];
     const confirmed = a.Passes.filter((p) => !p.Possible);
     const moving = confirmed.filter((p) => !p.DenseComb).length;
     const rotors = confirmed.length - moving;
     const possible = a.Passes.length - confirmed.length;
     if (moving) {
-      out.push({ text: t("analyze.take.passes", { count: moving }), warn: true });
+      out.push({ text: n("analyze.take.passes", moving), warn: true });
     }
     if (rotors) {
       out.push({ text: t("analyze.take.rotor", { count: rotors }), warn: true });
     }
     if (possible) {
-      out.push({ text: t("analyze.take.possible", { count: possible }), warn: false });
+      out.push({ text: n("analyze.take.possible", possible), warn: false });
     }
     const noise = this.noiseCounts(a);
     if (noise.swells) {
-      out.push({ text: t("analyze.take.noise", { count: noise.swells }), warn: true });
+      out.push({ text: n("analyze.take.noise", noise.swells), warn: true });
     }
     if (noise.distant) {
-      out.push({ text: t("analyze.take.rumble_distant", { count: noise.distant }), warn: false });
+      out.push({ text: n("analyze.take.rumble_distant", noise.distant), warn: false });
     }
     if (noise.rumbles > noise.distant) {
-      out.push({ text: t("analyze.take.rumble", { count: noise.rumbles - noise.distant }), warn: false });
+      out.push({ text: n("analyze.take.rumble", noise.rumbles - noise.distant), warn: false });
     }
     const aircraft = a.Aircraft?.length ?? 0;
     if (aircraft) {
-      out.push({ text: t("analyze.take.aircraft", { count: aircraft }), warn: false });
+      out.push({ text: n("analyze.take.aircraft", aircraft), warn: false });
     }
     const clear = a.Lines.filter((l) => l.DB >= TONE_CLEAR_DB).length;
     if (clear) {
-      out.push({ text: t(processed ? "analyze.take.tones_left" : "analyze.take.tones", { count: clear }), warn: true });
+      out.push({ text: n(processed ? "analyze.take.tones_left" : "analyze.take.tones", clear), warn: true });
     }
     if (a.MainsHz) {
       out.push({ text: t("analyze.take.mains", { hz: a.MainsHz }), warn: true });
@@ -759,7 +764,7 @@ export class ProcessPage implements OnInit, OnDestroy {
 
   passLabel(p: AnalyzeResult["Passes"][number]): string {
     const t = (key: string, params?: object) => this.translate.instant(key, params);
-    const time = p.ClosestSec.toFixed(1);
+    const time = this.locale.formatFixed(p.ClosestSec, 1);
     if (p.Voice) {
       return t("analyze.pass_voice", { time });
     }
@@ -773,7 +778,7 @@ export class ProcessPage implements OnInit, OnDestroy {
       return t("analyze.pass_sharp", {
         time,
         drop: Math.round((p.PitchDrop ?? 0) * 100),
-        secs: (p.BendSec ?? 0).toFixed(1),
+        secs: this.locale.formatFixed(p.BendSec ?? 0, 1),
       });
     }
     if (p.Partial) {
@@ -814,9 +819,9 @@ export class ProcessPage implements OnInit, OnDestroy {
 
   noiseLabel(e: NonNullable<AnalyzeResult["Noise"]>[number]): string {
     const p = {
-      from: e.FromSec.toFixed(1),
-      to: e.ToSec.toFixed(1),
-      peak: e.PeakSec.toFixed(1),
+      from: this.locale.formatFixed(e.FromSec, 1),
+      to: this.locale.formatFixed(e.ToSec, 1),
+      peak: this.locale.formatFixed(e.PeakSec, 1),
       db: Math.round(e.RiseDB),
       secs: Math.round(e.ToSec - e.FromSec),
     };
@@ -837,7 +842,12 @@ export class ProcessPage implements OnInit, OnDestroy {
   }
 
   aircraftLabel(s: NonNullable<AnalyzeResult["Aircraft"]>[number]): string {
-    const p = { from: s.FromSec.toFixed(1), to: s.ToSec.toFixed(1), peak: s.PeakSec.toFixed(1), pct: Math.round(s.Score * 100) };
+    const p = {
+      from: this.locale.formatFixed(s.FromSec, 1),
+      to: this.locale.formatFixed(s.ToSec, 1),
+      peak: this.locale.formatFixed(s.PeakSec, 1),
+      pct: Math.round(s.Score * 100),
+    };
     return this.translate.instant(s.Traffic ? "analyze.aircraft_label_traffic" : "analyze.aircraft_label", p);
   }
 
@@ -874,7 +884,7 @@ export class ProcessPage implements OnInit, OnDestroy {
   }
 
   lineHz(l: AnalyzeResult["Lines"][number]): string {
-    return l.Hz >= 100 ? String(Math.round(l.Hz)) : l.Hz.toFixed(1);
+    return l.Hz >= 100 ? this.locale.formatNumber(l.Hz) : this.locale.formatFixed(l.Hz, 1);
   }
 
   lineStrengthKey(l: AnalyzeResult["Lines"][number]): string {
@@ -1119,6 +1129,19 @@ export class ProcessPage implements OnInit, OnDestroy {
     return i > 0 ? name.slice(i + 1, i + 6) : "file";
   }
 
+  private scrubCountTitle(kind: "inspect" | "scrub"): string {
+    const { items, files } = this.scrubSummary();
+    const filesKey = kind === "inspect" ? "scrub.summary.in_files" : "scrub.summary.from_files";
+    return this.locale.plural(SUCCESS_TITLE[kind], items, { files: this.locale.plural(filesKey, files) });
+  }
+
+  /** Translates a scrub finding label; raw tag and field names show as they are. */
+  scrubLabel(label: string): string {
+    const key = `scrub.label.${label.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "")}`;
+    const text: string = this.translate.instant(key);
+    return text === key ? label : text;
+  }
+
   itemCount(r: ScrubResult): number {
     return (r.Groups ?? []).reduce((n, g) => n + g.Items.length, 0);
   }
@@ -1201,7 +1224,7 @@ export class ProcessPage implements OnInit, OnDestroy {
     if (Number.isNaN(d.getTime())) {
       return iso;
     }
-    return d.toLocaleString();
+    return this.locale.formatDate(d);
   }
 }
 

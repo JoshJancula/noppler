@@ -1,6 +1,7 @@
 import { signal } from "@angular/core";
 import { describe, expect, it } from "vitest";
 import { AnalyzeCompare, AnalyzeResult, HistoryEntry, ScrubResult } from "../../../models/bridge";
+import { LocaleService } from "../../../services/locale.service";
 import { ProcessPage, isImagePath, isMediaPath } from "../process.page";
 
 function result(over: Partial<ScrubResult>): ScrubResult {
@@ -88,9 +89,14 @@ describe("ProcessPage helpers", () => {
 
 describe("ProcessPage analysis labels", () => {
   const page = Object.create(ProcessPage.prototype) as ProcessPage;
-  Object.defineProperty(page, "translate", {
-    value: { instant: (key: string, p?: Record<string, unknown>) => (p ? `${key} ${JSON.stringify(p)}` : key) },
-  });
+  const translate = {
+    instant: (key: string, p?: Record<string, unknown>) => (p ? `${key} ${JSON.stringify(p)}` : key),
+  };
+  const locale = Object.create(LocaleService.prototype) as LocaleService;
+  Object.defineProperty(locale, "translate", { value: translate });
+  Object.defineProperty(locale, "active", { value: signal("en") });
+  Object.defineProperty(page, "translate", { value: translate });
+  Object.defineProperty(page, "locale", { value: locale });
   const base: AnalyzeResult = {
     Input: "/a/clip.mov", Error: "", Seconds: 30, SampleRate: 48000, Channels: 2,
     Passes: [], Lines: [], MainsHz: 0, MainsExcessDB: 0,
@@ -186,13 +192,13 @@ describe("ProcessPage analysis labels", () => {
     };
     expect(page.takeaways(busy).map((t) => t.text)).toEqual([
       "analyze.take.no_passes",
-      'analyze.take.tones {"count":1}',
+      'analyze.take.tones.one {"count":"1"}',
       'analyze.take.mains {"hz":60}',
       "analyze.take.stereo",
     ]);
     expect(page.takeaways(busy, true).map((t) => t.text)).toEqual([
       "analyze.take.no_passes",
-      'analyze.take.tones_left {"count":1}',
+      'analyze.take.tones_left.one {"count":"1"}',
       'analyze.take.mains {"hz":60}',
       "analyze.take.stereo_left",
     ]);
@@ -208,20 +214,20 @@ describe("ProcessPage analysis labels", () => {
     expect(page.noiseLabel(rumble)).toBe('analyze.noise_rumble {"from":"38.1","to":"49.5","peak":"43.3","db":12,"secs":11}');
     expect(page.noiseGuess(rumble)).toBe("analyze.guess_rumble");
     expect(page.takeaways(a).map((t) => t.text)).toEqual([
-      'analyze.take.noise {"count":1}',
-      'analyze.take.rumble {"count":1}',
+      'analyze.take.noise.one {"count":"1"}',
+      'analyze.take.rumble.one {"count":"1"}',
     ]);
     expect(page.takeaways({ ...a, Noise: [rumble] }).map((t) => t.text)).toEqual([
       "analyze.take.no_passes",
-      'analyze.take.rumble {"count":1}',
+      'analyze.take.rumble.one {"count":"1"}',
     ]);
     const far = { ...rumble, Distant: true };
     expect(page.noiseLabel(far)).toBe('analyze.noise_rumble_distant {"from":"38.1","to":"49.5","peak":"43.3","db":12,"secs":11}');
     expect(page.noiseGuess(far)).toBe("analyze.guess_rumble_distant");
     expect(page.takeaways({ ...a, Noise: [far, rumble] }).map((t) => t.text)).toEqual([
       "analyze.take.no_passes",
-      'analyze.take.rumble_distant {"count":1}',
-      'analyze.take.rumble {"count":1}',
+      'analyze.take.rumble_distant.one {"count":"1"}',
+      'analyze.take.rumble.one {"count":"1"}',
     ]);
     const whole = { FromSec: 0, ToSec: 99.7, PeakSec: 49.85, RiseDB: 0, Slow: true, Distant: true, Whole: true };
     expect(page.noiseLabel(whole)).toBe('analyze.noise_whole_distant {"from":"0.0","to":"99.7","peak":"49.9","db":0,"secs":100}');
@@ -238,7 +244,7 @@ describe("ProcessPage analysis labels", () => {
     expect(page.aircraftGuess(mixed)).toBe("analyze.guess_aircraft_traffic");
     expect(page.takeaways({ ...base, Stereo: false, Aircraft: [plane, mixed] }).map((t) => t.text)).toEqual([
       "analyze.take.no_passes",
-      'analyze.take.aircraft {"count":2}',
+      'analyze.take.aircraft.other {"count":"2"}',
     ]);
   });
 
@@ -248,13 +254,13 @@ describe("ProcessPage analysis labels", () => {
     expect(page.passCounts(a)).toEqual({ confirmed: 1, possible: 1 });
     expect(page.passGuess(a.Passes[0])).toBe("analyze.guess_unconfirmed");
     expect(page.takeaways(a).map((t) => t.text)).toEqual([
-      'analyze.take.passes {"count":1}',
-      'analyze.take.possible {"count":1}',
+      'analyze.take.passes.one {"count":"1"}',
+      'analyze.take.possible.one {"count":"1"}',
     ]);
     const onlyPossible = { ...a, Passes: [a.Passes[0]] };
     expect(page.takeaways(onlyPossible).map((t) => t.text)).toEqual([
       "analyze.take.no_passes",
-      'analyze.take.possible {"count":1}',
+      'analyze.take.possible.one {"count":"1"}',
     ]);
   });
 });

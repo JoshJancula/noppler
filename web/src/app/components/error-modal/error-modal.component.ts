@@ -1,18 +1,20 @@
-import { DatePipe, JsonPipe } from "@angular/common";
+import { JsonPipe } from "@angular/common";
 import { Component, Input, OnInit, inject, signal } from "@angular/core";
 import { IonButton, IonIcon, ModalController } from "@ionic/angular";
 import { TranslatePipe, TranslateService } from "@ngx-translate/core";
 import { AppErrorPayload } from "../../models/app-error";
+import { LocaleService } from "../../services/locale.service";
 
 @Component({
   selector: "app-error-modal",
   standalone: true,
-  imports: [DatePipe, IonButton, IonIcon, JsonPipe, TranslatePipe],
+  imports: [IonButton, IonIcon, JsonPipe, TranslatePipe],
   templateUrl: "./error-modal.component.html",
 })
 export class ErrorModalComponent implements OnInit {
   private readonly modal = inject(ModalController);
   private readonly translate = inject(TranslateService);
+  protected readonly locale = inject(LocaleService);
 
   @Input() error: AppErrorPayload | string | null = null;
 

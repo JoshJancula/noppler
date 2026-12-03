@@ -55,7 +55,7 @@
 
 @if (closeups.length) {
   <details class="an-zoom" (toggle)="onZoomToggle()">
-    <summary class="an-zoom-toggle">{{ "analyze.chart.closeup_show" | translate: { count: closeups.length } }}</summary>
+    <summary class="an-zoom-toggle">{{ "analyze.chart.closeup_show" | plural: closeups.length }}</summary>
     <p class="an-chart-help">{{ "analyze.chart.closeup_help" | translate }}</p>
     <div class="an-closeups">
       @for (pass of closeups; track $index) {

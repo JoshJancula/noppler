@@ -171,10 +171,10 @@ func (s *Service) AnalyzePath(path string) (AnalyzeResultDTO, error) {
 		return AnalyzeResultDTO{}, fmt.Errorf("path is empty")
 	}
 	if st, err := os.Stat(path); err != nil || st.IsDir() {
-		return AnalyzeResultDTO{}, fmt.Errorf("file not found")
+		return AnalyzeResultDTO{}, s.errorf("error.not_found")
 	}
 	if !isMediaPath(path) {
-		return AnalyzeResultDTO{}, fmt.Errorf("analyze needs a video or audio file")
+		return AnalyzeResultDTO{}, s.errorf("error.needs_media")
 	}
 	ctx, done, err := s.begin()
 	if err != nil {
