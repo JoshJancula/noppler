@@ -5,13 +5,24 @@
   </picture>
 </h1>
 
-Noppler strips the location clues out of your videos, audio and photos. Planes, propellers and engines in the background leave Doppler patterns that can pin a recording to a time and place, and Noppler breaks them up. It also removes the GPS, device and time metadata hiding in your files.
+Noppler strips the location clues out of your videos, audio and photos. It
+does two things:
 
-Noppler hunts down the location cues an analyst would look for: Doppler
-passes, engine and mains hum, and the ripple a ground reflection leaves. It
+**Breaks up Doppler patterns.** Planes, propellers and engines in the
+background leave Doppler patterns that can pin a recording to a time and place.
+Noppler hunts down the cues an analyst would look for: Doppler passes, engine
+and mains hum, and the ripple a ground reflection leaves. It breaks them up,
 then runs the same searches on its own output and removes whatever they still
-find. No tool can promise a recording is untraceable, Noppler aims to
-make yours annoyingly difficult to place.
+find.
+
+**Scrubs metadata.** Your photos, videos and audio files often carry the GPS position,
+the device that recorded them and when. Noppler shows you what a file reveals
+and removes it without re-encoding, so the picture and sound stay exactly as
+they were. It handles JPEG, PNG, WebP and HEIC photos as well as video and
+audio.
+
+No tool can promise a recording is untraceable, Noppler aims to make yours
+annoyingly difficult to place.
 
 ## Install
 
