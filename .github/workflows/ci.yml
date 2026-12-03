@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-22.04, macos-15, windows-2022]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+
+      - name: Test
+        run: go test -short ./...
+
+  checks:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+
+      - name: Lint
+        run: make lint
+
+      - name: Generated files are in sync
+        run: |
+          make sync-agent-assets-check
+          bash scripts/util/sync-locales.sh
+          git diff --exit-code -- web/src/assets/i18n
+
+      - name: Release notes script
+        run: python3 -m unittest discover -s scripts/util -p 'test_release_notes.py'
+
+      - name: Shell scripts
+        run: shellcheck install.sh scripts/build/*.sh scripts/util/*.sh scripts/test/*.sh
+
+  web:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.1
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Lint, test and build
+        run: |
+          bash scripts/util/sync-locales.sh
+          npm ci --prefix web --legacy-peer-deps
+          npm run lint --prefix web
+          npm test --prefix web
+          npm run build --prefix web
+
+  package:
+    needs: [go, checks]
+    uses: ./.github/workflows/build.yml
+    with:
+      version: 0.0.0-ci
+      ref: ${{ github.sha }}
+      # Runners every plan has; release.yml also builds the ARM and Intel Mac targets.
+      matrix: >-
+        [
+          {"goos": "darwin", "goarch": "arm64", "runner": "macos-15"},
+          {"goos": "linux", "goarch": "amd64", "runner": "ubuntu-22.04"},
+          {"goos": "windows", "goarch": "amd64", "runner": "windows-2022", "msystem": "MINGW64", "msys": "mingw-w64-x86_64-gcc mingw-w64-x86_64-pkgconf"}
+        ]
