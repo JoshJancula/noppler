@@ -1,4 +1,9 @@
-# Noppler
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/wordmark-dark.svg">
+    <img src="docs/assets/wordmark-light.svg" alt="Noppler" width="320">
+  </picture>
+</h1>
 
 Noppler strips the location clues out of your videos, audio and photos. Planes, propellers and engines in the background leave Doppler patterns that can pin a recording to a time and place, and Noppler breaks them up. It also removes the GPS, device and time metadata hiding in your files.
 
@@ -50,13 +55,7 @@ To build from source instead, see [CONTRIBUTING.md](CONTRIBUTING.md).
 ## Use
 
 **Desktop:** open Noppler from your Applications folder, applications menu or Start
-menu, or run `noppler ui` on any system. To start it from a terminal directly:
-
-| System | Command |
-|--------|---------|
-| macOS | `open -a noppler` |
-| Linux | `gtk-launch noppler` |
-| Windows (PowerShell) | `Start-Process "$env:LOCALAPPDATA\Programs\Noppler\noppler-desktop.exe"` |
+menu, or run `noppler ui` from your terminal.
 
 **CLI:**
 
