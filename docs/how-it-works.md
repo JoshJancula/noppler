@@ -1,9 +1,9 @@
-# How noppler processes audio
+# How Noppler processes audio
 
 A vehicle passing a microphone bends the pitch of its engine, rotor or
 propeller tones along a Doppler curve. Fitting that curve gives speed, closest
 distance and time of the pass, and steady tones such as mains hum can be
-matched against grid or flight records. noppler removes those cues and checks
+matched against grid or flight records. Noppler removes those cues and checks
 its output with the same searches an analyst would run.
 
 ## Steps, both modes
@@ -22,15 +22,15 @@ its output with the same searches an analyst would run.
    too faintly to hear.
 4. **Re-check.** The output is searched again and anything still found is
    removed.
+5. **Ground reflection.** Over hard ground the microphone also hears a pass
+   off the ground a few milliseconds late. The two copies make a ripple across
+   the spectrum whose spacing follows the pass, even without any engine tone.
+   The ripple is found in the output and its troughs are filled with noise.
 
 A sound classifier (YAMNet) tells voices from vehicles. A pass found where it
 hears a voice and no vehicle is a syllable's falling pitch and is left alone,
 and steady lines are not removed from such a moment, because a voice holding
 its pitch looks like an engine. Mains hum is removed everywhere.
-5. **Ground reflection.** Over hard ground the microphone also hears a pass
-   off the ground a few milliseconds late. The two copies make a ripple across
-   the spectrum whose spacing follows the pass, even without any engine tone.
-   The ripple is found in the output and its troughs are filled with noise.
 
 Each run uses fresh cryptographic randomness. `--seed` exists for
 reproducible tests only.

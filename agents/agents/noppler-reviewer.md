@@ -30,7 +30,9 @@ Review the diff or named surface. Do not implement fixes unless asked.
 5. DSP correctness vs soft attenuation.
 6. Logging: useful stage logs without dumping media paths into public docs.
 7. Test layout and missing coverage.
-8. Code quality, following `quality-review` with `code-reuse` and the
+8. Docs and comments against `docs-standards`: accurate, natural wording,
+   linked paths, nothing padded or stale.
+9. Code quality, following `quality-review` with `code-reuse` and the
    language skill for the touched files (`go-standards`,
    `typescript-standards`, `angular-standards`):
    - For every new helper, type, component, or service, search for an
