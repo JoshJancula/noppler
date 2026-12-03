@@ -21,5 +21,3 @@
 * **dsp:** pass all attacker-matrix scenes and add a quick test target ([72ef640](https://github.com/JoshJancula/noppler/commit/72ef640d57ff5fc239002c7fc54a00ca42ae5381))
 * **dsp:** stop noise analysis on clips too short to frame ([510c8fa](https://github.com/JoshJancula/noppler/commit/510c8faaf3143cd70fbbc4c6676d43b5ea8a2353))
 * **history:** give entries random IDs so quick adds cannot collide ([74b884e](https://github.com/JoshJancula/noppler/commit/74b884e2d6469329e05082e149e455d28a7a2459))
-
-## Changelog
