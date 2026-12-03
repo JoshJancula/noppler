@@ -47,11 +47,6 @@ func NewCommand(version string, stdin io.Reader, stdout, stderr io.Writer) *cobr
 			})
 			return err
 		},
-		PersistentPostRun: func(*cobra.Command, []string) {
-			if logSetup != nil {
-				_ = logSetup.Close()
-			}
-		},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return cmd.Help()
 		},
@@ -70,7 +65,23 @@ func NewCommand(version string, stdin io.Reader, stdout, stderr io.Writer) *cobr
 	root.AddCommand(analyzeCommand())
 	root.AddCommand(logsCommand())
 	root.AddCommand(uiCommand())
+	// cobra skips PersistentPostRun when a command fails, which would leave the
+	// log file open, so every command closes it on the way out instead.
+	closeAfter(root, func() { _ = logSetup.Close() })
 	return root
+}
+
+// closeAfter wraps the RunE of c and its subcommands so done runs after each.
+func closeAfter(c *cobra.Command, done func()) {
+	if run := c.RunE; run != nil {
+		c.RunE = func(cmd *cobra.Command, args []string) error {
+			defer done()
+			return run(cmd, args)
+		}
+	}
+	for _, sub := range c.Commands() {
+		closeAfter(sub, done)
+	}
 }
 
 func versionCommand(version string) *cobra.Command {
