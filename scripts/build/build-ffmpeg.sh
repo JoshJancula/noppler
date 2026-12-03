@@ -36,14 +36,16 @@ prefix="$work/prefix"
 jobs="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"
 
 exe=""
-extra_ldflags=()
+extra_config=()
 case "$(uname -s)" in
 Darwin) export MACOSX_DEPLOYMENT_TARGET=11.0 ;;
 Linux) ;;
 MINGW* | MSYS* | CLANG*)
   exe=".exe"
   # Static libgcc and winpthread, so the binaries need no MinGW DLLs.
-  extra_ldflags=(--extra-ldflags=-static)
+  extra_config=(--extra-ldflags=-static)
+  # The CLANG* MSYS2 environments, used for arm64, ship clang and no gcc.
+  if [[ "${MSYSTEM:-}" == CLANG* ]]; then extra_config+=(--cc=clang); fi
   ;;
 *) echo "unsupported platform: $(uname -s)" >&2; exit 1 ;;
 esac
@@ -99,7 +101,7 @@ config=(
   --pkg-config-flags=--static
   --extra-cflags="-I$prefix/include"
   --extra-ldflags="-L$prefix/lib"
-  ${extra_ldflags[@]+"${extra_ldflags[@]}"}
+  ${extra_config[@]+"${extra_config[@]}"}
   "${features[@]}"
 )
 (
