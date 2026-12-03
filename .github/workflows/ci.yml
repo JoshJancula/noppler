@@ -85,10 +85,12 @@ jobs:
     with:
       version: 0.0.0-ci
       ref: ${{ github.sha }}
-      # Runners every plan has; release.yml also builds the ARM and Intel Mac targets.
       matrix: >-
         [
           {"goos": "darwin", "goarch": "arm64", "runner": "macos-15"},
+          {"goos": "darwin", "goarch": "amd64", "runner": "macos-15-intel"},
           {"goos": "linux", "goarch": "amd64", "runner": "ubuntu-22.04"},
-          {"goos": "windows", "goarch": "amd64", "runner": "windows-2022", "msystem": "MINGW64", "msys": "mingw-w64-x86_64-gcc mingw-w64-x86_64-pkgconf"}
+          {"goos": "linux", "goarch": "arm64", "runner": "ubuntu-22.04-arm"},
+          {"goos": "windows", "goarch": "amd64", "runner": "windows-2022", "msystem": "MINGW64", "msys": "mingw-w64-x86_64-gcc mingw-w64-x86_64-pkgconf"},
+          {"goos": "windows", "goarch": "arm64", "runner": "windows-11-arm", "msystem": "CLANGARM64", "msys": "mingw-w64-clang-aarch64-clang mingw-w64-clang-aarch64-pkgconf"}
         ]
