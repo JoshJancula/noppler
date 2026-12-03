@@ -19,12 +19,17 @@ Details: [reference.md](reference.md). Privacy temp-dir rules: `noppler-privacy`
 ## Invariants
 
 - FFmpeg is for demux/remux/probe only. Immunization DSP stays in `internal/dsp`.
-- Host path: ephemeral `docker run --rm` with a private work-dir bind mount.
-- In-container path: direct `os/exec` when `NOPPLER_IN_CONTAINER=1` (or equivalent
-  marker). Never nest Docker inside the runtime image.
+- Backend order on the host: an explicit image means Docker; otherwise
+  `NOPPLER_FFMPEG_DIR`, then ffmpeg and ffprobe beside the executable (or in a
+  macOS app's Resources), then both on PATH, then Docker. End users must not
+  need Docker; it is the fallback.
+- Docker path: ephemeral `docker run --rm` with a private work-dir bind mount.
+- In-container path: direct `os/exec` when `NOPPLER_IN_CONTAINER=1` or
+  `/.dockerenv` exists. Never nest Docker inside the runtime image.
 - Image reference from version ldflag / `NOPPLER_FFMPEG_IMAGE` — validate; do not
   interpolate untrusted UI strings into `docker` args.
-- `Doctor` checks Docker, image, and `ffmpeg -version` without processing media.
+- `Doctor` checks the backend `New` picks (local ffmpeg and ffprobe, or Docker
+  and the image) without processing media.
 - Unit tests inject the command runner. Real Docker tests use build tag
   `integration`.
 

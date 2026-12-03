@@ -5,7 +5,7 @@
 | `cmd/noppler` | CLI entry |
 | `internal/cli` | Cobra commands |
 | `internal/dsp` | Pure-Go strip / destroy |
-| `internal/ffmpeg` | Docker or in-container probe/extract/remux |
+| `internal/ffmpeg` | Probe/extract/remux with bundled, PATH or Docker ffmpeg |
 | `internal/pipeline` | Stage orchestration + progress |
 | `internal/applog` | slog setup, file sink, export |
 | `internal/i18n` | Canonical locale JSON + Go `T()` |

@@ -41,8 +41,9 @@ Module `github.com/JoshJancula/noppler`. CLI binary `noppler` (`cmd/noppler`,
   `destroy` (noise or warp strategies on the low band). Go owns all processing.
 - `desktop/` is a separate Wails module. `web/` is Angular: it presents progress
   and collects intent; it does not run DSP.
-- Docker ships the runtime image with `noppler` + `ffmpeg`. Processing requires
-  Docker on the host (or running inside the image). Docker is the media toolchain,
+- Processing needs ffmpeg and ffprobe. Noppler uses, in order, the copies
+  shipped beside its executable, the ones on PATH, then the Docker runtime image
+  (`noppler` + `ffmpeg`). End users must not need Docker. Docker is a toolchain,
   not a privacy sandbox for untrusted code.
 
 Never claim output is undetectable or that location leakage is impossible. Speak

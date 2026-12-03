@@ -2,12 +2,14 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
 	"os"
 
 	"github.com/JoshJancula/noppler/internal/applog"
+	"github.com/JoshJancula/noppler/internal/ffmpeg"
 	"github.com/JoshJancula/noppler/internal/paths"
 	"github.com/spf13/cobra"
 )
@@ -23,7 +25,7 @@ func NewCommand(version string, stdin io.Reader, stdout, stderr io.Writer) *cobr
 	root := &cobra.Command{
 		Use:           "noppler",
 		Short:         "Disrupt Doppler-style audio geolocation in video files",
-		Long:          "noppler processes video audio to disrupt Doppler-style geolocation from background aircraft or propeller hums.\n\nProcessing uses a Docker runtime image that includes ffmpeg. It does not claim undetectable or guaranteed anti-geolocation output.",
+		Long:          "Noppler processes video audio to disrupt Doppler-style geolocation from background aircraft or propeller hums.\n\nProcessing needs ffmpeg: the copy shipped with Noppler, one on PATH, or the Docker runtime image. It does not claim undetectable or guaranteed anti-geolocation output.",
 		SilenceUsage:  true,
 		SilenceErrors: true,
 		Args:          cobra.NoArgs,
@@ -96,4 +98,45 @@ func parseLevel(s string) (slog.Level, error) {
 	default:
 		return 0, fmt.Errorf("unknown log level %q", s)
 	}
+}
+
+func doctorCommand() *cobra.Command {
+	var asJSON bool
+	cmd := &cobra.Command{
+		Use:   "doctor",
+		Short: "Check that ffmpeg is available (bundled, on PATH, or through Docker) and show log paths",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			out := cmd.OutOrStdout()
+			fmt.Fprintf(out, "log_dir\t%s\n", paths.LogDir(os.Getenv, ""))
+			fmt.Fprintf(out, "state_dir\t%s\n", paths.StateDir(os.Getenv, ""))
+
+			report := ffmpeg.DefaultDoctor(cmd.Context(), os.Getenv)
+			if asJSON {
+				enc := json.NewEncoder(out)
+				enc.SetIndent("", "  ")
+				if err := enc.Encode(report); err != nil {
+					return err
+				}
+			} else {
+				fmt.Fprintf(out, "mode\t%s\n", report.Mode)
+				if report.Mode == "docker" {
+					fmt.Fprintf(out, "docker\t%v\t%s\n", report.DockerOK, report.DockerPath)
+					fmt.Fprintf(out, "image\t%v\t%s\n", report.ImageOK, report.Image)
+				} else {
+					fmt.Fprintf(out, "ffmpeg_path\t%s\n", report.FFmpegPath)
+				}
+				fmt.Fprintf(out, "ffmpeg\t%v\t%s\n", report.FFmpegOK, report.FFmpegVer)
+				for _, n := range report.Notes {
+					fmt.Fprintf(out, "note\t%s\n", n)
+				}
+			}
+			if !report.OK {
+				return fmt.Errorf("doctor found problems")
+			}
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print machine-readable JSON report")
+	return cmd
 }

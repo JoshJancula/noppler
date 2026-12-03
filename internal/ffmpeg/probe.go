@@ -34,13 +34,7 @@ type probePayload struct {
 
 // Probe inspects a media file with ffprobe.
 func (c *Client) Probe(ctx context.Context, mediaPath string) (Info, error) {
-	out, err := c.tool(ctx, "ffprobe",
-		"-v", "quiet",
-		"-print_format", "json",
-		"-show_format",
-		"-show_streams",
-		mediaPath,
-	)
+	out, err := c.ffprobe(ctx, mediaPath)
 	if err != nil {
 		return Info{}, err
 	}
