@@ -1,0 +1,122 @@
+name: Build
+
+# Builds ffmpeg, the CLI and the desktop app natively on each platform and
+# uploads the release archives. Called by release.yml and ci.yml.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Version stamped into the binaries and archive names, without the v
+        required: true
+        type: string
+      ref:
+        description: Git ref to build
+        required: true
+        type: string
+      matrix:
+        description: JSON list of targets ({goos, goarch, runner, msystem, msys})
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.matrix) }}
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            desktop/go.sum
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24.22.1
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install Linux desktop libraries
+        if: matrix.goos == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev pkg-config
+
+      - name: Set up MSYS2 for the ffmpeg build
+        if: matrix.goos == 'windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: ${{ matrix.msystem }}
+          update: false
+          install: make diffutils tar xz ${{ matrix.msys }}
+
+      - name: Restore ffmpeg
+        id: ffmpeg-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/ffmpeg
+            build/ffmpeg-sources
+          key: ffmpeg-${{ matrix.goos }}-${{ matrix.goarch }}-${{ hashFiles('scripts/build/build-ffmpeg.sh') }}
+
+      - name: Build ffmpeg
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true' && matrix.goos != 'windows'
+        run: bash scripts/build/build-ffmpeg.sh build/ffmpeg build/ffmpeg-sources
+
+      - name: Build ffmpeg (Windows)
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true' && matrix.goos == 'windows'
+        shell: msys2 {0}
+        run: bash scripts/build/build-ffmpeg.sh build/ffmpeg build/ffmpeg-sources
+
+      - name: Build the web UI
+        run: |
+          bash scripts/util/sync-locales.sh
+          npm ci --prefix web --legacy-peer-deps
+          npm run build --prefix web
+
+      - name: Package
+        env:
+          VERSION: ${{ inputs.version }}
+        run: FFMPEG_DIR=build/ffmpeg bash scripts/build/package-release.sh
+
+      - name: Check the packaged CLI uses its own ffmpeg
+        run: |
+          mkdir -p "$RUNNER_TEMP/check"
+          if [[ "${{ matrix.goos }}" == windows ]]; then
+            7z x -bso0 "dist/noppler_${VERSION}_windows_${{ matrix.goarch }}.zip" -o"$RUNNER_TEMP/check"
+            out=$("$RUNNER_TEMP/check/noppler.exe" doctor)
+          else
+            tar -xzf "dist/noppler_${VERSION}_${{ matrix.goos }}_${{ matrix.goarch }}.tar.gz" -C "$RUNNER_TEMP/check"
+            out=$("$RUNNER_TEMP/check/noppler" doctor)
+          fi
+          echo "$out"
+          grep "^ffmpeg_path" <<<"$out" | grep -qF "$RUNNER_TEMP"
+        env:
+          VERSION: ${{ inputs.version }}
+
+      - name: Add ffmpeg sources
+        if: matrix.goos == 'linux' && matrix.goarch == 'amd64'
+        run: |
+          cp scripts/build/build-ffmpeg.sh build/ffmpeg-sources/
+          tar -cf dist/ffmpeg-sources.tar -C build ffmpeg-sources
+
+      - name: Upload archives
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist/*
+          if-no-files-found: error
