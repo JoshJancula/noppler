@@ -40,7 +40,7 @@
           [attr.aria-labelledby]="'settings-language-label'"
         >
           @for (opt of languages; track opt.code) {
-            <option [value]="opt.code">{{ opt.labelKey | translate }}</option>
+            <option [value]="opt.code" [attr.lang]="opt.code">{{ opt.name }}</option>
           }
         </select>
       </section>

@@ -58,8 +58,11 @@ desktop flow. Read it before a change that touches more than one package.
 
 ## Conventions
 
-- User-facing strings: edit `internal/i18n/locales/en.json`, then
-  `make sync-locales`.
+- User-facing strings: add the key to every file in
+  [`internal/i18n/locales`](internal/i18n/locales), then run
+  `make sync-locales`. Tests fail if a language is missing a key, a
+  placeholder or a plural form. To add a language, follow "Adding a language"
+  in [`agents/skills/noppler-i18n/SKILL.md`](agents/skills/noppler-i18n/SKILL.md).
 - Agent skills: edit `agents/`, then `make sync-agent-assets`
   (`make sync-agent-assets-check` checks drift).
 - Scripts are split by role: `scripts/build`, `scripts/test`, `scripts/util`.

@@ -14,7 +14,9 @@ import {
 } from "@angular/core";
 import { TranslatePipe, TranslateService } from "@ngx-translate/core";
 import { AnalyzePass, AnalyzeResult, MediaPreview, PassDetail } from "../../models/bridge";
+import { PluralPipe } from "../../pipes/plural.pipe";
 import { ApiService } from "../../services/api.service";
+import { LocaleService } from "../../services/locale.service";
 import {
   RGBA,
   columnAt,
@@ -71,13 +73,15 @@ interface Hover {
 @Component({
   selector: "app-audio-charts",
   standalone: true,
-  imports: [TranslatePipe],
+  imports: [PluralPipe, TranslatePipe],
   templateUrl: "./audio-charts.component.html",
 })
 export class AudioChartsComponent implements AfterViewInit, OnChanges, OnDestroy {
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly translate = inject(TranslateService);
   private readonly api = inject(ApiService);
+  private readonly locale = inject(LocaleService);
+  private readonly hz = (f: number) => freqLabel(f, this.locale.active());
 
   @Input({ required: true }) analysis!: AnalyzeResult;
 
@@ -123,8 +127,8 @@ export class AudioChartsComponent implements AfterViewInit, OnChanges, OnDestroy
   closeupLabel(p: AnalyzePass): string {
     const d = p.Detail!;
     return this.translate.instant("analyze.chart.closeup_label", {
-      from: d.FromSec.toFixed(1),
-      to: d.ToSec.toFixed(1),
+      from: this.locale.formatFixed(d.FromSec, 1),
+      to: this.locale.formatFixed(d.ToSec, 1),
       lo: Math.round(d.LoHz),
       hi: Math.round(d.HiHz),
     });
@@ -380,8 +384,8 @@ export class AudioChartsComponent implements AfterViewInit, OnChanges, OnDestroy
     }
     ctx.restore();
 
-    this.axes(ctx, p, x0, y0, pw, ph, rangeTicks(d.LoHz, d.HiHz, 4).map((f) => [yOf(f), freqLabel(f)]), "y");
-    this.axes(ctx, p, x0, y0, pw, ph, rangeTicks(d.FromSec, d.ToSec, 5).map((t) => [xOf(t), `${+t.toFixed(1)}s`]), "x");
+    this.axes(ctx, p, x0, y0, pw, ph, rangeTicks(d.LoHz, d.HiHz, 4).map((f) => [yOf(f), this.hz(f)]), "y");
+    this.axes(ctx, p, x0, y0, pw, ph, rangeTicks(d.FromSec, d.ToSec, 5).map((t) => [xOf(t), `${this.locale.formatNumber(t, 1)}s`]), "x");
 
     const now = this.now();
     if (now !== null && now >= d.FromSec && now <= d.ToSec) {
@@ -506,7 +510,7 @@ export class AudioChartsComponent implements AfterViewInit, OnChanges, OnDestroy
       ctx.setLineDash([]);
     }
 
-    this.axes(ctx, p, x0, y0, pw, ph, freqTicks(g.LoHz, g.HiHz).map((f) => [yOf(f), freqLabel(f)]), "y");
+    this.axes(ctx, p, x0, y0, pw, ph, freqTicks(g.LoHz, g.HiHz).map((f) => [yOf(f), this.hz(f)]), "y");
     this.axes(ctx, p, x0, y0, pw, ph, timeTicks(g.Seconds).map((t) => [xOf(t), `${t}s`]), "x");
 
     const now = this.now();
@@ -517,8 +521,8 @@ export class AudioChartsComponent implements AfterViewInit, OnChanges, OnDestroy
         (pass) => now >= (pass.CurveFromSec ?? 0) && now <= (pass.CurveToSec ?? 0),
       );
       const label = passing
-        ? `${now.toFixed(1)} s  ${this.translate.instant(passingKey(passing))}`
-        : `${now.toFixed(1)} s`;
+        ? `${this.locale.formatFixed(now, 1)} s  ${this.translate.instant(passingKey(passing))}`
+        : `${this.locale.formatFixed(now, 1)} s`;
       ctx.font = p.font;
       const tw = ctx.measureText(label).width + 8;
       this.tag(ctx, p, Math.min(x + 4, x0 + pw - tw), y0 + ph - 20, label);
@@ -534,7 +538,7 @@ export class AudioChartsComponent implements AfterViewInit, OnChanges, OnDestroy
         const level = this.levels[r * g.Cols + c] ?? 0;
         const db = (level / 255) * g.RangeDB - g.RangeDB;
         this.crosshair(ctx, p, x, y, x0, y0, pw, ph);
-        this.readout(ctx, p, x0 + pw, y0, `${t.toFixed(1)} s  ${freqLabel(hz)} Hz  ${db.toFixed(0)} dB`);
+        this.readout(ctx, p, x0 + pw, y0, `${this.locale.formatFixed(t, 1)} s  ${this.hz(hz)} Hz  ${this.locale.formatFixed(db, 0)} dB`);
       }
     }
   }
@@ -622,7 +626,7 @@ export class AudioChartsComponent implements AfterViewInit, OnChanges, OnDestroy
         }
       });
       ctx.stroke();
-      this.tag(ctx, p, x0 + 6, y0 + 4, this.translate.instant("analyze.player.at", { time: now!.toFixed(1) }));
+      this.tag(ctx, p, x0 + 6, y0 + 4, this.translate.instant("analyze.player.at", { time: this.locale.formatFixed(now!, 1) }));
     }
 
     // Steady tones: rings on the line, with a surface gap; the strongest
@@ -648,12 +652,12 @@ export class AudioChartsComponent implements AfterViewInit, OnChanges, OnDestroy
         ctx.fillStyle = cssColor(p.fg);
         ctx.textAlign = "center";
         ctx.textBaseline = "bottom";
-        ctx.fillText(`${freqLabel(l.Hz)} Hz`, x, Math.max(y0 + 12, y - 8));
+        ctx.fillText(`${this.hz(l.Hz)} Hz`, x, Math.max(y0 + 12, y - 8));
       }
     }
 
     this.axes(ctx, p, x0, y0, pw, ph, yTicks, "y");
-    this.axes(ctx, p, x0, y0, pw, ph, freqTicks(s.LoHz, s.HiHz).map((f) => [xOf(f), freqLabel(f)]), "x");
+    this.axes(ctx, p, x0, y0, pw, ph, freqTicks(s.LoHz, s.HiHz).map((f) => [xOf(f), this.hz(f)]), "x");
 
     if (this.hover?.chart === "spectrum") {
       const { x } = this.hover;
@@ -661,7 +665,7 @@ export class AudioChartsComponent implements AfterViewInit, OnChanges, OnDestroy
         const hz = logHz((x - x0) / pw, s.LoHz, s.HiHz);
         const v = spectrumAt(db, s.LoHz, s.HiHz, hz);
         this.crosshair(ctx, p, x, yOf(v), x0, y0, pw, ph);
-        this.readout(ctx, p, x0 + pw, y0, `${freqLabel(hz)} Hz  ${v > 0 ? "+" : ""}${v.toFixed(0)} dB`);
+        this.readout(ctx, p, x0 + pw, y0, `${this.hz(hz)} Hz  ${v > 0 ? "+" : ""}${this.locale.formatFixed(v, 0)} dB`);
       }
     }
   }

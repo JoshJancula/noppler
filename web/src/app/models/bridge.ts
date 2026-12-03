@@ -259,6 +259,7 @@ export interface Bridge {
   PurgeLogs: () => Promise<void>;
   GetVersion: () => Promise<string>;
   Platform: () => Promise<string>;
+  SetLocale: (lang: string) => Promise<void>;
 }
 
 export interface LogPolicy {

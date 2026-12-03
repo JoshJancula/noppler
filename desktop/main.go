@@ -34,32 +34,32 @@ var version = "dev"
 
 type dialogs struct{}
 
-func (dialogs) OpenScrubFiles(ctx context.Context) ([]string, error) {
+func (dialogs) OpenScrubFiles(ctx context.Context, lang string) ([]string, error) {
 	return wr.OpenMultipleFilesDialog(ctx, wr.OpenDialogOptions{
-		Title: i18n.T("en", "dialog.scrub.title", nil),
+		Title: i18n.T(lang, "dialog.scrub.title", nil),
 		Filters: []wr.FileFilter{
-			{DisplayName: "Photos and video", Pattern: "*.jpg;*.jpeg;*.png;*.webp;*.heic;*.heif;*.avif;*.mp4;*.mov;*.mkv;*.webm;*.m4v;*.avi;*.wav;*.mp3;*.m4a;*.aac;*.flac;*.ogg;*.aiff;*.aif"},
-			{DisplayName: "Photos", Pattern: "*.jpg;*.jpeg;*.png;*.webp;*.heic;*.heif;*.avif"},
-			{DisplayName: "Video and audio", Pattern: "*.mp4;*.mov;*.mkv;*.webm;*.m4v;*.avi;*.wav;*.mp3;*.m4a;*.aac;*.flac;*.ogg;*.aiff;*.aif"},
+			{DisplayName: i18n.T(lang, "dialog.filter.all", nil), Pattern: "*.jpg;*.jpeg;*.png;*.webp;*.heic;*.heif;*.avif;*.mp4;*.mov;*.mkv;*.webm;*.m4v;*.avi;*.wav;*.mp3;*.m4a;*.aac;*.flac;*.ogg;*.aiff;*.aif"},
+			{DisplayName: i18n.T(lang, "dialog.filter.photos", nil), Pattern: "*.jpg;*.jpeg;*.png;*.webp;*.heic;*.heif;*.avif"},
+			{DisplayName: i18n.T(lang, "dialog.filter.video_audio", nil), Pattern: "*.mp4;*.mov;*.mkv;*.webm;*.m4v;*.avi;*.wav;*.mp3;*.m4a;*.aac;*.flac;*.ogg;*.aiff;*.aif"},
 		},
 	})
 }
 
-func (dialogs) SaveMedia(ctx context.Context, name string) (string, error) {
+func (dialogs) SaveMedia(ctx context.Context, lang, name string) (string, error) {
 	return wr.SaveFileDialog(ctx, wr.SaveDialogOptions{
-		Title:           i18n.T("en", "dialog.save.title", nil),
+		Title:           i18n.T(lang, "dialog.save.title", nil),
 		DefaultFilename: name,
 		Filters: []wr.FileFilter{
-			{DisplayName: "Media", Pattern: "*.mp4;*.mov;*.mkv;*.webm;*.m4v;*.wav;*.mp3;*.m4a;*.flac;*.ogg"},
-			{DisplayName: "Audio", Pattern: "*.wav;*.mp3;*.m4a;*.flac;*.ogg"},
-			{DisplayName: "Video", Pattern: "*.mp4;*.mov;*.mkv;*.webm"},
+			{DisplayName: i18n.T(lang, "dialog.filter.media", nil), Pattern: "*.mp4;*.mov;*.mkv;*.webm;*.m4v;*.wav;*.mp3;*.m4a;*.flac;*.ogg"},
+			{DisplayName: i18n.T(lang, "dialog.filter.audio", nil), Pattern: "*.wav;*.mp3;*.m4a;*.flac;*.ogg"},
+			{DisplayName: i18n.T(lang, "dialog.filter.video", nil), Pattern: "*.mp4;*.mov;*.mkv;*.webm"},
 		},
 	})
 }
 
-func (dialogs) SaveLogs(ctx context.Context, name string) (string, error) {
+func (dialogs) SaveLogs(ctx context.Context, lang, name string) (string, error) {
 	return wr.SaveFileDialog(ctx, wr.SaveDialogOptions{
-		Title:           "Export logs",
+		Title:           i18n.T(lang, "dialog.logs.title", nil),
 		DefaultFilename: name,
 		Filters:         []wr.FileFilter{{DisplayName: "Zip", Pattern: "*.zip"}},
 	})
