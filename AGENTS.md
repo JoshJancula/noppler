@@ -27,8 +27,11 @@ must state its own rules.
   of public documentation.
 - No emoji in code, comments, commits, docs, logs, UI copy, or agent text.
 - Comments only for non-obvious intent. Do not narrate what the next line does.
-- Project license is MIT. Check new direct and transitive dependency licenses
-  before adding them. Flag GPL, AGPL, and LGPL before use.
+- Project license is Apache-2.0 (LICENSE, NOTICE). Check new direct and
+  transitive dependency licenses before adding them. Flag GPL, AGPL, and LGPL
+  before use. Release archives carry every bundled license through
+  `scripts/build/third-party-licenses.sh`; a dependency without a license file
+  fails the release build.
 
 ## What this product is
 

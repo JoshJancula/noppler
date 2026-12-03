@@ -120,7 +120,7 @@ cat >"$licenses/README.txt" <<EOF
 ffmpeg and ffprobe in this archive are FFmpeg $FFMPEG_VERSION, licensed under
 the LGPL 2.1 or later, built with LAME $LAME_VERSION (LGPL), libogg
 $OGG_VERSION and libvorbis $VORBIS_VERSION (BSD). They are separate programs
-that Noppler runs; Noppler itself is MIT licensed.
+that Noppler runs; Noppler itself is licensed under the Apache License 2.0.
 
 The exact sources (ffmpeg-sources.tar) and the build script are published
 with each Noppler release at https://github.com/JoshJancula/noppler/releases.
