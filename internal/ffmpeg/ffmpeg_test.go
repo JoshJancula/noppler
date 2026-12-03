@@ -49,7 +49,7 @@ func TestMapArg(t *testing.T) {
 	if got != "/work/in.mp4" {
 		t.Fatalf("got %q", got)
 	}
-	if _, err := c.mapArg(absWork, "/etc/passwd"); err == nil {
+	if _, err := c.mapArg(absWork, filepath.Join(t.TempDir(), "elsewhere.mp4")); err == nil {
 		t.Fatal("expected outside workdir error")
 	}
 }

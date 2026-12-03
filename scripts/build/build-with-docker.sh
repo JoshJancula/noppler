@@ -117,7 +117,7 @@ if [[ "$install_binary" == true ]]; then
       codesign --force --sign - "$app_dir/noppler.app" >/dev/null 2>&1 || true
       touch "$app_dir/noppler.app"
       lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
-      [[ -x "$lsregister" ]] && "$lsregister" -f "$app_dir/noppler.app" >/dev/null 2>&1 || true
+      if [[ -x "$lsregister" ]]; then "$lsregister" -f "$app_dir/noppler.app" >/dev/null 2>&1 || true; fi
       echo "installed $app_dir/noppler.app"
     else
       install -m 0755 ./bin/noppler-desktop "$install_dir/noppler-desktop"
