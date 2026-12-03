@@ -1,11 +1,12 @@
 # Noppler
 
-Local-first tool that processes video or audio to disrupt Doppler-style
-geolocation from background aircraft, propeller and engine sounds, and strips
-location metadata from photos and videos.
+Noppler strips the location clues out of your videos, audio and photos. Planes, propellers and engines in the background leave Doppler patterns that can pin a recording to a time and place, and Noppler breaks them up. It also removes the GPS, device and time metadata hiding in your files.
 
-It raises the cost of matching a recording to a time and place. It does not
-make a recording undetectable or guarantee that no location cue is left.
+Noppler hunts down the location cues an analyst would look for: Doppler
+passes, engine and mains hum, and the ripple a ground reflection leaves. It
+then runs the same searches on its own output and removes whatever they still
+find. No tool can promise a recording is untraceable, Noppler aims to
+make yours annoyingly difficult to place.
 
 ## Install
 
@@ -23,8 +24,7 @@ irm https://raw.githubusercontent.com/JoshJancula/noppler/main/install.ps1 | iex
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/JoshJancula/noppler/main/install.ps1))) -Desktop   # CLI and desktop app
 ```
 
-Releases include ffmpeg, so you do not need Docker or anything else. The
-installer checks the download against the release checksums.
+
 
 | | CLI | Desktop app |
 |---|---|---|
@@ -32,8 +32,7 @@ installer checks the download against the release checksums.
 | Linux | `~/.local/bin/noppler` | Applications menu |
 | Windows | `noppler` on your PATH | Start menu |
 
-On Linux the desktop app needs WebKitGTK 4.1. The installer tells you if it
-is missing:
+#### On Linux the desktop app needs WebKitGTK 4.1. The installer tells you if it is missing:
 
 | Distribution | Command |
 |--------------|---------|
@@ -42,24 +41,40 @@ is missing:
 | Arch | `sudo pacman -S webkit2gtk-4.1` |
 | openSUSE | `sudo zypper install libwebkit2gtk-4_1-0` |
 
-To build from source instead, see [CONTRIBUTING.md](CONTRIBUTING.md). A source
-build needs ffmpeg and ffprobe on your PATH, or Docker.
+To build from source instead, see [CONTRIBUTING.md](CONTRIBUTING.md). 
 
 ## Use
 
-Desktop: open `noppler.app`, or run `noppler ui`.
+**Desktop:** open Noppler from your Applications folder, applications menu or Start
+menu, or run `noppler ui` on any system. To start it from a terminal directly:
 
-CLI:
+| System | Command |
+|--------|---------|
+| macOS | `open -a noppler` |
+| Linux | `gtk-launch noppler` |
+| Windows (PowerShell) | `Start-Process "$env:LOCALAPPDATA\Programs\Noppler\noppler-desktop.exe"` |
+
+**CLI:**
 
 ```bash
-noppler doctor                                   # check that ffmpeg is available
-noppler process -i in.mp4 --mode strip           # writes in_noppler.mp4
+# check that ffmpeg is available
+noppler doctor  
+# open desktop app                                 
+noppler ui   
+# report audio location cues, write nothing                                   
+noppler analyze in.mp4 in_noppler.mp4 
+# list GPS, device and time metadata           
+noppler scrub --inspect IMG_1234.HEIC 
+# scrub metadata
+noppler scrub IMG_1234.HEIC clip.mov 
+# process files         
+noppler process -i in.mp4 --mode strip 
+noppler process -i in.mp4 --mode destroy --decoy 
 noppler process -i in.mp4 --mode destroy --strategy warp
-noppler process -i in.mp4 --mode destroy --decoy # adds false passes
-noppler analyze in.mp4 in_noppler.mp4            # report audio location cues, write nothing
-noppler scrub --inspect IMG_1234.HEIC            # list GPS, device and time metadata
-noppler scrub IMG_1234.HEIC clip.mov             # writes <name>_clean.<ext>
+# export logs
 noppler logs export -o ./noppler-logs.zip
+# view all available commands
+noppler --help
 ```
 
 ## Modes
@@ -86,6 +101,4 @@ limits.
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). You can use, change
-and redistribute Noppler, including commercially. If you build on it, please
-credit it as "Powered by Noppler".
+Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). 
