@@ -53,100 +53,71 @@ cg.restoreGState()
 
 let fg = NSColor(srgbRed: 241/255, green: 240/255, blue: 234/255, alpha: 1)
 let amber = NSColor(srgbRed: 232/255, green: 169/255, blue: 75/255, alpha: 1)
-let danger = NSColor(srgbRed: 224/255, green: 112/255, blue: 112/255, alpha: 1)
 
-func appFont(size: CGFloat) -> NSFont {
-  if let sora = NSFont(name: "Sora-SemiBold", size: size) {
-    return sora
-  }
-  if let sora = NSFont(name: "Sora", size: size) {
-    return sora
-  }
-  return NSFont.systemFont(ofSize: size, weight: .semibold)
-}
-
-func lineWidth(_ string: String, font: NSFont) -> CGFloat {
-  let attributed = NSAttributedString(string: string, attributes: [.font: font, .foregroundColor: fg])
-  let line = CTLineCreateWithAttributedString(attributed)
-  return CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil))
-}
-
-func drawText(_ string: String, at origin: CGPoint, font: NSFont) {
-  let attributed = NSAttributedString(string: string, attributes: [.font: font, .foregroundColor: fg])
-  let line = CTLineCreateWithAttributedString(attributed)
-  cg.textPosition = origin
-  CTLineDraw(line, cg)
-}
-
+// Draw the no-airplane emblem in a 100x100 normalized coordinate space (y-up in CoreGraphics).
 func drawNoAirplaneMark(center: CGPoint, radius: CGFloat) {
+  let scale = radius / 42.0
+
+  // Outer amber ring.
   let circle = CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2)
   cg.setStrokeColor(amber.cgColor)
-  cg.setLineWidth(max(2.5, radius * 0.158))
+  cg.setLineWidth(7.5 * scale)
   cg.strokeEllipse(in: circle)
 
+  // Bold top-down airplane silhouette pointing straight up so both wings and
+  // fuselage cross the diagonal slash cleanly.
   cg.saveGState()
   cg.translateBy(x: center.x, y: center.y)
-  cg.rotate(by: CGFloat(-32) * CGFloat.pi / 180)
-  let s = radius / 19.0 * 0.86
   fg.setFill()
 
-  func poly(_ pts: [CGPoint]) {
-    guard let first = pts.first else { return }
-    let path = CGMutablePath()
-    path.move(to: CGPoint(x: first.x * s, y: first.y * s))
-    for p in pts.dropFirst() {
-      path.addLine(to: CGPoint(x: p.x * s, y: p.y * s))
+  let planePts: [CGPoint] = [
+    CGPoint(x: 0, y: 27),
+    CGPoint(x: 4.2, y: 19),
+    CGPoint(x: 4.5, y: 7),
+    CGPoint(x: 27, y: -3),
+    CGPoint(x: 27, y: -9.5),
+    CGPoint(x: 4.5, y: -4),
+    CGPoint(x: 3.5, y: -16.5),
+    CGPoint(x: 13, y: -22),
+    CGPoint(x: 13, y: -26),
+    CGPoint(x: 2.5, y: -23),
+    CGPoint(x: 0, y: -25),
+    CGPoint(x: -2.5, y: -23),
+    CGPoint(x: -13, y: -26),
+    CGPoint(x: -13, y: -22),
+    CGPoint(x: -3.5, y: -16.5),
+    CGPoint(x: -4.5, y: -4),
+    CGPoint(x: -27, y: -9.5),
+    CGPoint(x: -27, y: -3),
+    CGPoint(x: -4.5, y: 7),
+    CGPoint(x: -4.2, y: 19),
+  ]
+
+  let path = CGMutablePath()
+  if let first = planePts.first {
+    path.move(to: CGPoint(x: first.x * scale, y: first.y * scale))
+    for p in planePts.dropFirst() {
+      path.addLine(to: CGPoint(x: p.x * scale, y: p.y * scale))
     }
     path.closeSubpath()
-    cg.addPath(path)
-    cg.fillPath()
   }
-
-  poly([
-    CGPoint(x: -15, y: 0.5), CGPoint(x: -8, y: -1), CGPoint(x: 8, y: -1),
-    CGPoint(x: 14, y: 2), CGPoint(x: 12, y: 4), CGPoint(x: 8, y: 3),
-    CGPoint(x: -8, y: 3), CGPoint(x: -14, y: 2),
-  ])
-  poly([CGPoint(x: -2, y: -1), CGPoint(x: -3, y: -9), CGPoint(x: -1, y: -9), CGPoint(x: 0, y: -1)])
-  poly([CGPoint(x: -3, y: 3.2), CGPoint(x: 6.5, y: 7.5), CGPoint(x: 6.5, y: 9.5), CGPoint(x: -3, y: 5.2)])
-  poly([CGPoint(x: -3, y: 3.2), CGPoint(x: -12.5, y: 7.5), CGPoint(x: -12.5, y: 9.5), CGPoint(x: -3, y: 5.2)])
-  poly([CGPoint(x: 14, y: 1.2), CGPoint(x: 19, y: 2.6), CGPoint(x: 14, y: 4)])
-
-  let engine = CGRect(x: (9 - 1.5) * s, y: (2.5 - 1.5) * s, width: 3 * s, height: 3 * s)
-  NSColor(srgbRed: 12/255, green: 12/255, blue: 11/255, alpha: 1).setFill()
-  cg.fillEllipse(in: engine)
-  cg.setStrokeColor(fg.cgColor)
-  cg.setLineWidth(max(0.5, 0.65 * s))
-  cg.strokeEllipse(in: engine)
+  cg.addPath(path)
+  cg.fillPath()
   cg.restoreGState()
 
-  let slash = radius * 0.842
-  cg.setStrokeColor(danger.cgColor)
-  cg.setLineWidth(max(3, radius * 0.197))
-  cg.setLineCap(.round)
-  cg.move(to: CGPoint(x: center.x - slash, y: center.y + slash))
-  cg.addLine(to: CGPoint(x: center.x + slash, y: center.y - slash))
+  // Prohibition slash (top-left to bottom-right), same color as ring and
+  // ending on the ring centerline (42 / sqrt(2) ~= 29.7) so they connect seamlessly.
+  let slashSpan = 29.7 * scale
+  cg.setStrokeColor(amber.cgColor)
+  cg.setLineWidth(7.5 * scale)
+  cg.setLineCap(.butt)
+  cg.move(to: CGPoint(x: center.x - slashSpan, y: center.y + slashSpan))
+  cg.addLine(to: CGPoint(x: center.x + slashSpan, y: center.y - slashSpan))
   cg.strokePath()
 }
 
-let fontSize: CGFloat = 112
-let font = appFont(size: fontSize)
-let markRadius = fontSize * 0.355
-let markGap: CGFloat = fontSize * 0.08
-
-let wN = lineWidth("N", font: font)
-let wPpler = lineWidth("ppler", font: font)
-let markSpan = markRadius * 2 + markGap
-let total = wN + markSpan + wPpler
-var x = (canvas - total) / 2
-let baseline = canvas / 2 - fontSize * 0.34
-
-drawText("N", at: CGPoint(x: x, y: baseline), font: font)
-x += wN + markGap * 0.35
-let markCenter = CGPoint(x: x + markRadius, y: baseline + fontSize * 0.28)
-drawNoAirplaneMark(center: markCenter, radius: markRadius)
-x += markSpan
-drawText("ppler", at: CGPoint(x: x, y: baseline), font: font)
+let markRadius: CGFloat = 264
+drawNoAirplaneMark(center: CGPoint(x: canvas / 2, y: canvas / 2), radius: markRadius)
 
 NSGraphicsContext.restoreGraphicsState()
 guard let png = rep.representation(using: .png, properties: [:]) else {
