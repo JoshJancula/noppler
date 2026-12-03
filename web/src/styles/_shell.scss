@@ -54,8 +54,8 @@ body {
 }
 
 .brand-name {
-  position: relative;
-  display: inline-block;
+  display: inline-flex;
+  align-items: baseline;
   font-family: var(--n-font-display);
   font-size: var(--n-text-4xl);
   font-weight: var(--n-weight-bold);
@@ -64,15 +64,13 @@ body {
   color: var(--n-fg);
 }
 
-.brand-name::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  bottom: 0.08em;
-  width: 2.4rem;
-  height: 0.14em;
-  background: var(--n-accent);
-  pointer-events: none;
+.brand-mark {
+  width: 0.78em;
+  height: 0.78em;
+  margin: 0 0.03em 0 0.02em;
+  transform: translateY(0.11em);
+  flex: 0 0 auto;
+  overflow: visible;
 }
 
 .topnav {
