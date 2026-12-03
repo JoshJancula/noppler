@@ -3,6 +3,7 @@ package history
 
 import (
 	"bytes"
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -73,7 +74,8 @@ func (s *Store) Add(e Entry) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if e.ID == "" {
-		e.ID = fmt.Sprintf("%d", time.Now().UnixNano())
+		// Not the clock: on Windows two quick adds can read the same time.
+		e.ID = rand.Text()
 	}
 	if e.FinishedAt == "" {
 		e.FinishedAt = time.Now().UTC().Format(time.RFC3339)
