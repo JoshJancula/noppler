@@ -33,6 +33,14 @@ func NewCommand(version string, stdin io.Reader, stdout, stderr io.Writer) *cobr
 			if cmd.Name() == "help" || cmd.Name() == "completion" {
 				return nil
 			}
+			// cobra checks flags after this hook but before RunE, which is what
+			// closes the log, so a flag error found then would leave it open.
+			if err := cmd.ValidateRequiredFlags(); err != nil {
+				return err
+			}
+			if err := cmd.ValidateFlagGroups(); err != nil {
+				return err
+			}
 			level, err := parseLevel(logLevel)
 			if err != nil {
 				return err
