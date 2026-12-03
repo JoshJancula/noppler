@@ -75,7 +75,6 @@
   --n-danger-600: #9e3535;
 
   --n-cool-400: #7eb8c9;
-  --n-cool-500: #5a9aab;
   --n-cool-600: #3f7d8c;
 
   --n-font-sans: "Sora", "Segoe UI", sans-serif;
@@ -89,7 +88,6 @@
   --n-text-md: 0.875rem;
   --n-text-lg: 1rem;
   --n-text-xl: 1.25rem;
-  --n-text-2xl: 1.625rem;
   --n-text-3xl: 2rem;
   --n-text-4xl: 2.5rem;
 
@@ -123,7 +121,6 @@
   --n-ring-offset: 2px;
 
   --n-control-md: 2.5rem;
-  --n-control-lg: 2.75rem;
 
   --n-content-max: 96rem;
   --n-gutter: clamp(1.25rem, 3.5vw, 2.75rem);
@@ -144,7 +141,6 @@
   --n-surface: var(--n-paper);
   --n-surface-sunken: #ebebe7;
   --n-surface-hover: var(--n-ink-100);
-  --n-chrome: color-mix(in srgb, var(--n-paper) 88%, transparent);
 
   /* Audio charts: heat ramp from the surface to --n-chart-heat; pass curves
      in a hue validated against it (dataviz validator, light surface). */
@@ -172,13 +168,9 @@
   --n-warn: var(--n-amber-600);
   --n-warn-text: var(--n-amber-700);
   --n-cool: var(--n-cool-600);
-  --n-btn-fg: var(--n-on-primary);
 
-  --n-bg: var(--n-canvas);
   --n-panel: var(--n-surface);
 
-  --n-scan: color-mix(in srgb, var(--n-amber-500) 10%, transparent);
-  --n-glow: color-mix(in srgb, var(--n-amber-400) 22%, transparent);
   --n-shadow-panel: 0 1px 0 color-mix(in srgb, #fff 70%, transparent),
     0 18px 40px color-mix(in srgb, var(--n-ink-900) 8%, transparent);
 
@@ -242,7 +234,6 @@
   --n-surface: var(--n-ink-900);
   --n-surface-sunken: #10100e;
   --n-surface-hover: var(--n-ink-800);
-  --n-chrome: color-mix(in srgb, var(--n-ink-950) 82%, transparent);
 
   --n-chart-heat: var(--n-amber-300);
   --n-chart-curve: #3987e5;
@@ -268,13 +259,9 @@
   --n-warn: var(--n-amber-400);
   --n-warn-text: var(--n-amber-300);
   --n-cool: var(--n-cool-400);
-  --n-btn-fg: var(--n-ink-950);
 
-  --n-bg: var(--n-canvas);
   --n-panel: var(--n-surface);
 
-  --n-scan: color-mix(in srgb, var(--n-amber-400) 7%, transparent);
-  --n-glow: color-mix(in srgb, var(--n-amber-400) 12%, transparent);
   --n-shadow-panel: 0 18px 40px color-mix(in srgb, #000 45%, transparent);
 
   --n-well: var(--n-surface-sunken);

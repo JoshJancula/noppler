@@ -14,25 +14,9 @@ import {
   ScrubResult,
 } from "../../models/bridge";
 import { AudioChartsComponent } from "../../components/audio-charts/audio-charts.component";
+import { mediaKind } from "../../components/audio-charts/chart-math";
 import { ApiService } from "../../services/api.service";
 import { FeedbackService } from "../../services/feedback.service";
-
-const MEDIA_EXT = new Set([
-  "mp4",
-  "m4v",
-  "mov",
-  "mkv",
-  "webm",
-  "avi",
-  "wav",
-  "mp3",
-  "m4a",
-  "aac",
-  "flac",
-  "ogg",
-  "aiff",
-  "aif",
-]);
 
 const IMAGE_EXT = new Set([
   "jpg",
@@ -54,6 +38,15 @@ const STRENGTH_VALUES: Record<StrengthLevel, number> = {
   strong: 1,
 };
 type SuccessKind = "inspect" | "scrub" | "doppler" | "both" | "analyze";
+const SUCCESS_TITLE: Record<SuccessKind, string> = {
+  inspect: "scrub.summary.found",
+  scrub: "scrub.summary.removed",
+  doppler: "process.success.doppler",
+  both: "process.success.both",
+  analyze: "analyze.summary",
+};
+const STRATEGY_ICONS: Record<string, string> = { auto: "sparkles-outline", warp: "swap-horizontal-outline", noise: "pulse-outline" };
+const HISTORY_CATEGORIES = ["Location", "Device", "Time", "Other"] as const;
 type CompareSide = "before" | "after";
 
 /** Band levels at or below this are reported as silent. */
@@ -62,7 +55,6 @@ const SILENT_DB = -90;
 const TONE_STRONG_DB = 10;
 const TONE_CLEAR_DB = 6;
 
-/** Distance rounded the way a person would say it. */
 /** A range within 10 % reads better as one "about" figure. */
 function narrow(lo: number, hi: number): boolean {
   return hi <= lo * 1.1;
@@ -72,6 +64,7 @@ function roundSpeed(v: number): number {
   return Math.max(5, Math.round(v / 5) * 5);
 }
 
+/** Distance rounded the way a person would say it. */
 function roundDistance(m: number): number {
   if (m < 20) {
     return Math.max(1, Math.round(m));
@@ -137,7 +130,6 @@ export class ProcessPage implements OnInit, OnDestroy {
   readonly sectionOpen = signal<ReadonlySet<string>>(new Set());
   /** When true, scrubbed report values render with strikethrough. */
   readonly strikeRemoved = signal(true);
-  readonly scrubbingInput = signal("");
 
   /** Audio analyses keyed by input, so each file's check card can carry its own. */
   private readonly analysisByInput = computed(
@@ -159,16 +151,9 @@ export class ProcessPage implements OnInit, OnDestroy {
     return fs.length > 0 && fs.every((f) => isMediaPath(f.Input));
   });
 
-  readonly dopplerBlockedReason = computed(() => {
-    const fs = this.files();
-    if (fs.length === 0) {
-      return "";
-    }
-    if (!this.dopplerAllowed()) {
-      return "process.doppler.not_media";
-    }
-    return "";
-  });
+  readonly dopplerBlockedReason = computed(() =>
+    this.files().length && !this.dopplerAllowed() ? "process.doppler.not_media" : "",
+  );
 
   /** Analyze reads video and audio; images in the list are only checked. */
   readonly analyzeAllowed = computed(() => this.files().some((f) => isMediaPath(f.Input)));
@@ -178,12 +163,7 @@ export class ProcessPage implements OnInit, OnDestroy {
   );
 
   /** Orientation only matters when writing a scrubbed image copy. */
-  readonly showOrientation = computed(() => {
-    if (!this.scrub()) {
-      return false;
-    }
-    return this.files().some((f) => isImagePath(f.Input));
-  });
+  readonly showOrientation = computed(() => this.scrub() && this.files().some((f) => isImagePath(f.Input)));
 
   readonly showOptions = computed(
     () => this.files().length > 0 && (this.showOrientation() || this.doppler()),
@@ -278,20 +258,30 @@ export class ProcessPage implements OnInit, OnDestroy {
     return { files: rs.length - failed, items, location, failed, scrubbed };
   });
 
-  readonly successTitleKey = computed(() => {
-    switch (this.successKind()) {
-      case "inspect":
-        return "scrub.summary.found";
-      case "doppler":
-        return "process.success.doppler";
-      case "both":
-        return "process.success.both";
-      case "analyze":
-        return "analyze.summary";
-      default:
-        return "scrub.summary.removed";
-    }
-  });
+  readonly successTitleKey = computed(() => SUCCESS_TITLE[this.successKind()]);
+
+  readonly actionOptions = [
+    { id: "inspect", icon: "search-outline", on: this.inspect, toggle: () => this.toggleInspect() },
+    { id: "scrub", icon: "brush-outline", on: this.scrub, toggle: () => this.toggleScrub() },
+    {
+      id: "doppler",
+      icon: "pulse-outline",
+      on: this.doppler,
+      toggle: () => this.toggleDoppler(),
+      allowed: this.dopplerAllowed,
+      blocked: this.dopplerBlockedReason,
+    },
+    {
+      id: "analyze",
+      icon: "analytics-outline",
+      on: this.analyze,
+      toggle: () => this.toggleAnalyze(),
+      allowed: this.analyzeAllowed,
+      blocked: this.analyzeBlockedReason,
+    },
+  ];
+  readonly strategyIcons = STRATEGY_ICONS;
+  readonly historyCategories = HISTORY_CATEGORIES;
 
   ngOnInit(): void {
     const on = window.runtime?.EventsOn;
@@ -336,77 +326,69 @@ export class ProcessPage implements OnInit, OnDestroy {
     this.unsub?.();
   }
 
-  async chooseFiles(): Promise<void> {
+  /** Runs a backend call, reporting any failure in the error modal. */
+  private async guard(operation: string, fn: () => Promise<void>): Promise<void> {
     try {
+      await fn();
+    } catch (e) {
+      await this.feedback.error(e, { operation, tab: "process" });
+    }
+  }
+
+  /** Turns off actions the current, non-empty file list no longer supports. */
+  private dropBlockedActions(): void {
+    if (this.files().length && !this.dopplerAllowed()) {
+      this.doppler.set(false);
+    }
+    if (!this.analyzeAllowed()) {
+      this.analyze.set(false);
+    }
+  }
+
+  chooseFiles(): Promise<void> {
+    return this.guard("SelectFiles", async () => {
       const picked = await this.api.backend.SelectFiles();
       if (picked?.length) {
         this.files.set(this.mergeFileFlags(picked));
         this.scrubResults.set([]);
         this.primaryOutput.set("");
-        if (!picked.every((f) => isMediaPath(f.Input))) {
-          this.doppler.set(false);
-        }
-        if (!this.analyzeAllowed()) {
-          this.analyze.set(false);
-        }
+        this.dropBlockedActions();
       }
-    } catch (e) {
-      await this.feedback.error(e, { operation: "SelectFiles", tab: "process" });
-    }
+    });
   }
 
-  async addMoreFiles(): Promise<void> {
-    try {
+  addMoreFiles(): Promise<void> {
+    return this.guard("AddFiles", async () => {
       const picked = await this.api.backend.AddFiles();
       if (picked?.length) {
         this.files.set(this.mergeFileFlags(picked));
-        if (!this.files().every((f) => isMediaPath(f.Input))) {
-          this.doppler.set(false);
-        }
-        if (!this.analyzeAllowed()) {
-          this.analyze.set(false);
-        }
+        this.dropBlockedActions();
       }
-    } catch (e) {
-      await this.feedback.error(e, { operation: "AddFiles", tab: "process" });
-    }
+    });
   }
 
-  async clearFiles(): Promise<void> {
-    try {
+  clearFiles(): Promise<void> {
+    return this.guard("ClearFiles", async () => {
       await this.api.backend.ClearFiles();
       this.files.set([]);
-      this.scrubResults.set([]);
-      this.primaryOutput.set("");
-      this.clearProgress();
-      this.revealed.set(new Set());
-      this.sectionOpen.set(new Set());
+      this.resetResults();
       this.doppler.set(false);
       this.inspect.set(false);
       this.analyze.set(false);
       this.analyzeResults.set([]);
       this.comparisons.set([]);
       this.scrub.set(true);
-    } catch (e) {
-      await this.feedback.error(e, { operation: "ClearFiles", tab: "process" });
-    }
+    });
   }
 
-  async removeFile(index: number): Promise<void> {
-    try {
+  removeFile(index: number): Promise<void> {
+    return this.guard("RemoveFile", async () => {
       const left = await this.api.backend.RemoveFile(index);
       this.files.set(this.mergeFileFlags(left ?? []));
       this.scrubResults.set([]);
       this.primaryOutput.set("");
-      if (!left.every((f) => isMediaPath(f.Input))) {
-        this.doppler.set(false);
-      }
-      if (!this.analyzeAllowed()) {
-        this.analyze.set(false);
-      }
-    } catch (e) {
-      await this.feedback.error(e, { operation: "RemoveFile", tab: "process" });
-    }
+      this.dropBlockedActions();
+    });
   }
 
   setFileReplace(index: number, replace: boolean): void {
@@ -432,8 +414,8 @@ export class ProcessPage implements OnInit, OnDestroy {
     }));
   }
 
-  async chooseFileOutput(index: number): Promise<void> {
-    try {
+  chooseFileOutput(index: number): Promise<void> {
+    return this.guard("SelectFileOutput", async () => {
       const path = await this.api.backend.SelectFileOutput(index, this.doppler());
       if (!path) {
         return;
@@ -441,26 +423,16 @@ export class ProcessPage implements OnInit, OnDestroy {
       this.files.update((list) =>
         list.map((item, i) => (i === index ? { ...item, Output: path } : item)),
       );
-    } catch (e) {
-      await this.feedback.error(e, {
-        operation: "SelectFileOutput",
-        tab: "process",
-      });
-    }
+    });
   }
 
-  async clearFileOutput(index: number): Promise<void> {
-    try {
+  clearFileOutput(index: number): Promise<void> {
+    return this.guard("ClearFileOutput", async () => {
       await this.api.backend.ClearFileOutput(index);
       this.files.update((list) =>
         list.map((item, i) => (i === index ? { ...item, Output: "" } : item)),
       );
-    } catch (e) {
-      await this.feedback.error(e, {
-        operation: "ClearFileOutput",
-        tab: "process",
-      });
-    }
+    });
   }
 
   defaultOutputHint(input: string): string {
@@ -522,7 +494,6 @@ export class ProcessPage implements OnInit, OnDestroy {
     this.successKind.set("scrub");
     this.analyzeResults.set([]);
     this.comparisons.set([]);
-    this.scrubbingInput.set("");
     this.revealed.set(new Set());
     this.sectionOpen.set(new Set());
   }
@@ -536,12 +507,7 @@ export class ProcessPage implements OnInit, OnDestroy {
     this.scrub.set(true);
     this.doppler.set(false);
     this.view.set("form");
-    this.scrubResults.set([]);
-    this.primaryOutput.set("");
-    this.scrubbingInput.set("");
-    this.revealed.set(new Set());
-    this.sectionOpen.set(new Set());
-    this.clearProgress();
+    this.resetResults();
   }
 
   /** Open the form for one inspected file with the chosen write actions preselected. */
@@ -554,7 +520,7 @@ export class ProcessPage implements OnInit, OnDestroy {
     }
     const wantDoppler = !!actions.doppler && isMediaPath(input);
     const wantScrub = !!actions.scrub || !wantDoppler;
-    try {
+    await this.guard("ReuseInput", async () => {
       await this.api.backend.ReuseInput(input);
       this.files.set([{ Input: input, Output: "" }]);
       this.inspect.set(false);
@@ -562,15 +528,8 @@ export class ProcessPage implements OnInit, OnDestroy {
       this.scrub.set(wantScrub);
       this.doppler.set(wantDoppler);
       this.view.set("form");
-      this.scrubResults.set([]);
-      this.primaryOutput.set("");
-      this.scrubbingInput.set("");
-      this.revealed.set(new Set());
-      this.sectionOpen.set(new Set());
-      this.clearProgress();
-    } catch (e) {
-      await this.feedback.error(e, { operation: "ReuseInput", tab: "process" });
-    }
+      this.resetResults();
+    });
   }
 
   canProcessResult(r: ScrubResult): boolean {
@@ -596,30 +555,30 @@ export class ProcessPage implements OnInit, OnDestroy {
     this.progressPercent.set(0);
   }
 
-  async run(opts?: { fromInspect?: boolean }): Promise<void> {
-    if (!this.canRun() && !opts?.fromInspect) {
-      return;
-    }
-    if (opts?.fromInspect && (!this.files().length || this.busy())) {
+  /** Clears the shown results, expanded cards and sections, and progress. */
+  private resetResults(): void {
+    this.scrubResults.set([]);
+    this.primaryOutput.set("");
+    this.revealed.set(new Set());
+    this.sectionOpen.set(new Set());
+    this.clearProgress();
+  }
+
+  async run(): Promise<void> {
+    if (!this.canRun()) {
       return;
     }
     this.busy.set(true);
-    this.clearProgress();
-    this.primaryOutput.set("");
-    if (!opts?.fromInspect) {
-      this.scrubResults.set([]);
-      this.analyzeResults.set([]);
-      this.comparisons.set([]);
-      this.revealed.set(new Set());
-      this.sectionOpen.set(new Set());
-    }
+    this.resetResults();
+    this.analyzeResults.set([]);
+    this.comparisons.set([]);
     try {
       const fileReplace = this.files().map((f) => !!f.ReplaceOriginal);
       const res: RunResult = await this.api.backend.Run({
-        Inspect: opts?.fromInspect ? false : this.inspect(),
-        Scrub: opts?.fromInspect ? true : this.scrub(),
-        Doppler: opts?.fromInspect ? false : this.doppler(),
-        Analyze: opts?.fromInspect ? false : this.analyze(),
+        Inspect: this.inspect(),
+        Scrub: this.scrub(),
+        Doppler: this.doppler(),
+        Analyze: this.analyze(),
         Mode: this.mode(),
         Strategy: this.strategy(),
         KeepOrientation: this.keepOrientation(),
@@ -627,7 +586,7 @@ export class ProcessPage implements OnInit, OnDestroy {
         ReplaceFiles: fileReplace,
         ...this.dopplerSettings(),
       });
-      this.applySuccess(res, opts?.fromInspect);
+      this.applySuccess(res);
     } catch (e) {
       await this.feedback.error(e, { operation: "Run", tab: "process" });
     } finally {
@@ -636,7 +595,7 @@ export class ProcessPage implements OnInit, OnDestroy {
     }
   }
 
-  private applySuccess(res: RunResult, fromInspect = false): void {
+  private applySuccess(res: RunResult): void {
     if (res.AnalyzeResults && !res.InspectOnly) {
       this.showAnalysis(res.AnalyzeResults);
       return;
@@ -646,9 +605,7 @@ export class ProcessPage implements OnInit, OnDestroy {
     this.compareSide.set(new Map());
     this.scrubResults.set(res.ScrubResults ?? []);
     this.primaryOutput.set(res.Output || "");
-    if (!fromInspect) {
-      this.openFirstCard();
-    }
+    this.openFirstCard();
     if (res.InspectOnly) {
       this.successKind.set("inspect");
     } else if (res.DidDoppler && res.DidScrub) {
@@ -660,8 +617,10 @@ export class ProcessPage implements OnInit, OnDestroy {
     }
     this.view.set("success");
     void this.refreshHistory();
-    if (fromInspect || res.DidScrub || res.DidDoppler) {
-      void this.feedback.success(this.translate.instant(this.successToastKey()));
+    if (res.DidScrub || res.DidDoppler) {
+      const kind = this.successKind();
+      const toast = kind === "doppler" || kind === "both" ? kind : "scrub";
+      void this.feedback.success(this.translate.instant(`process.success.${toast}_toast`));
     } else if (res.InspectOnly) {
       void this.feedback.success(
         this.translate.instant("scrub.summary.found", {
@@ -669,19 +628,6 @@ export class ProcessPage implements OnInit, OnDestroy {
           files: this.scrubSummary().files,
         }),
       );
-    }
-  }
-
-  private successToastKey(): string {
-    switch (this.successKind()) {
-      case "doppler":
-        return "process.success.doppler_toast";
-      case "both":
-        return "process.success.both_toast";
-      case "scrub":
-        return "process.success.scrub_toast";
-      default:
-        return "process.success.scrub_toast";
     }
   }
 
@@ -739,12 +685,6 @@ export class ProcessPage implements OnInit, OnDestroy {
   /** The before/after cues for a processed file, by its original path. */
   comparisonFor(input: string): AnalyzeCompare | undefined {
     return this.comparisons().find((c) => c.Input === input);
-  }
-
-  /** The comparison shown on the single-output card of a doppler-only run. */
-  primaryComparison(): AnalyzeCompare | undefined {
-    const out = this.primaryOutput();
-    return this.comparisons().find((c) => c.Output === out) ?? this.comparisons()[0];
   }
 
   side(input: string): CompareSide {
@@ -955,15 +895,6 @@ export class ProcessPage implements OnInit, OnDestroy {
     return Math.round(l.DB);
   }
 
-  lineLabel(l: AnalyzeResult["Lines"][number]): string {
-    return this.translate.instant("analyze.line", {
-      hz: this.lineHz(l),
-      strength: this.translate.instant(this.lineStrengthKey(l)),
-      db: this.lineDb(l),
-      when: this.lineWhen(l),
-    });
-  }
-
   bandLabel(db: number): string {
     if (db <= SILENT_DB) {
       return this.translate.instant("analyze.band.silent");
@@ -999,12 +930,8 @@ export class ProcessPage implements OnInit, OnDestroy {
     return this.translate.instant("analyze.stereo.differ");
   }
 
-  async cancel(): Promise<void> {
-    try {
-      await this.api.backend.Cancel();
-    } catch (e) {
-      await this.feedback.error(e, { operation: "Cancel", tab: "process" });
-    }
+  cancel(): Promise<void> {
+    return this.guard("Cancel", () => this.api.backend.Cancel());
   }
 
   async refreshHistory(): Promise<void> {
@@ -1016,58 +943,41 @@ export class ProcessPage implements OnInit, OnDestroy {
     }
   }
 
-  async clearHistory(): Promise<void> {
-    const ok = await this.feedback.confirm({
-      header: this.translate.instant("history.clear_confirm_title"),
-      message: this.translate.instant("history.clear_confirm_body"),
-      confirmText: this.translate.instant("history.clear"),
+  private confirmHistory(action: "clear" | "delete"): Promise<boolean> {
+    return this.feedback.confirm({
+      header: this.translate.instant(`history.${action}_confirm_title`),
+      message: this.translate.instant(`history.${action}_confirm_body`),
+      confirmText: this.translate.instant(`history.${action}`),
       cancelText: this.translate.instant("process.cancel"),
     });
-    if (!ok) {
+  }
+
+  async clearHistory(): Promise<void> {
+    if (!(await this.confirmHistory("clear"))) {
       return;
     }
-    try {
+    await this.guard("ClearHistory", async () => {
       await this.api.backend.ClearHistory();
       this.history.set([]);
-    } catch (e) {
-      await this.feedback.error(e, {
-        operation: "ClearHistory",
-        tab: "process",
-      });
-    }
+    });
   }
 
   async deleteHistory(id: string): Promise<void> {
-    const ok = await this.feedback.confirm({
-      header: this.translate.instant("history.delete_confirm_title"),
-      message: this.translate.instant("history.delete_confirm_body"),
-      confirmText: this.translate.instant("history.delete"),
-      cancelText: this.translate.instant("process.cancel"),
-    });
-    if (!ok) {
+    if (!(await this.confirmHistory("delete"))) {
       return;
     }
-    try {
+    await this.guard("DeleteHistory", async () => {
       await this.api.backend.DeleteHistory(id);
       this.history.update((list) => list.filter((e) => e.ID !== id));
-    } catch (e) {
-      await this.feedback.error(e, {
-        operation: "DeleteHistory",
-        tab: "process",
-      });
-    }
+    });
   }
 
-  async reveal(path: string): Promise<void> {
-    try {
-      await this.api.backend.RevealPath(path);
-    } catch (e) {
-      await this.feedback.error(e, { operation: "RevealPath", tab: "process" });
-    }
+  reveal(path: string): Promise<void> {
+    return this.guard("RevealPath", () => this.api.backend.RevealPath(path));
   }
 
-  async reuse(entry: HistoryEntry): Promise<void> {
-    try {
+  reuse(entry: HistoryEntry): Promise<void> {
+    return this.guard("ReuseInput", async () => {
       await this.api.backend.ReuseInput(entry.Input);
       this.closeHistory();
       this.files.set([{ Input: entry.Input, Output: "" }]);
@@ -1075,26 +985,13 @@ export class ProcessPage implements OnInit, OnDestroy {
       this.scrubResults.set([]);
       this.primaryOutput.set("");
       // Prefer a write action so the output field is available after reuse.
-      if (entry.Action === "analyze") {
-        this.inspect.set(false);
-        this.scrub.set(false);
-        this.doppler.set(false);
-        this.analyze.set(true);
+      const action = entry.Action;
+      this.inspect.set(false);
+      this.analyze.set(action === "analyze");
+      this.scrub.set(action !== "analyze" && action !== "doppler");
+      this.doppler.set(action === "doppler" || action === "both");
+      if (action === "analyze") {
         return;
-      }
-      this.analyze.set(false);
-      if (entry.Action === "doppler") {
-        this.inspect.set(false);
-        this.scrub.set(false);
-        this.doppler.set(true);
-      } else if (entry.Action === "both") {
-        this.inspect.set(false);
-        this.scrub.set(true);
-        this.doppler.set(true);
-      } else {
-        this.inspect.set(false);
-        this.scrub.set(true);
-        this.doppler.set(false);
       }
       if (entry.Mode === "destroy" || entry.Mode === "strip") {
         this.mode.set(entry.Mode);
@@ -1102,9 +999,7 @@ export class ProcessPage implements OnInit, OnDestroy {
       if (entry.Strategy === "auto" || entry.Strategy === "warp" || entry.Strategy === "noise") {
         this.strategy.set(entry.Strategy);
       }
-    } catch (e) {
-      await this.feedback.error(e, { operation: "ReuseInput", tab: "process" });
-    }
+    });
   }
 
   canScrubResult(r: ScrubResult): boolean {
@@ -1186,38 +1081,18 @@ export class ProcessPage implements OnInit, OnDestroy {
   }
 
   actionLabel(entry: HistoryEntry): string {
-    switch (entry.Action) {
-      case "inspect":
-        return this.translate.instant("history.action.inspect");
-      case "scrub":
-        return this.translate.instant("history.action.scrub");
-      case "both":
-        return this.translate.instant("history.action.both");
-      case "analyze":
-        return this.translate.instant("history.action.analyze");
-      case "doppler":
-        return this.modeLabel(entry);
-      default:
-        return this.modeLabel(entry);
-    }
+    return ["inspect", "scrub", "both", "analyze"].includes(entry.Action)
+      ? this.translate.instant(`history.action.${entry.Action}`)
+      : this.modeLabel(entry);
   }
 
   kindLabel(entry: HistoryEntry): string {
-    switch (entry.Kind) {
-      case "audio":
-        return this.translate.instant("history.kind.audio");
-      case "image":
-        return this.translate.instant("history.kind.image");
-      default:
-        return this.translate.instant("history.kind.video");
-    }
+    const kind = entry.Kind === "audio" || entry.Kind === "image" ? entry.Kind : "video";
+    return this.translate.instant(`history.kind.${kind}`);
   }
 
   historyName(entry: HistoryEntry): string {
-    if (entry.Output) {
-      return this.basename(entry.Output);
-    }
-    return this.basename(entry.Input);
+    return this.basename(entry.Output || entry.Input);
   }
 
   historyHasSummary(entry: HistoryEntry): boolean {
@@ -1269,14 +1144,7 @@ export class ProcessPage implements OnInit, OnDestroy {
   }
 
   canCopyReport(r: ScrubResult): boolean {
-    if (r.Error) {
-      return false;
-    }
-    return (
-      (this.itemCount(r) > 0 && this.showReport(r)) ||
-      !!this.comparisonFor(r.Input) ||
-      !!this.analysisFor(r.Input)
-    );
+    return !r.Error && (this.showReport(r) || !!this.comparisonFor(r.Input) || !!this.analysisFor(r.Input));
   }
 
   async copyMetadataJSON(r: ScrubResult): Promise<void> {
@@ -1310,22 +1178,16 @@ export class ProcessPage implements OnInit, OnDestroy {
     } else if (analysis) {
       payload["analysis"] = this.slimAnalysis(analysis);
     }
-    try {
+    await this.guard("CopyMetadataJSON", async () => {
       await navigator.clipboard.writeText(JSON.stringify(payload, null, 2));
       await this.feedback.success(this.translate.instant("scrub.copied_json"));
-    } catch (e) {
-      await this.feedback.error(e, { operation: "CopyMetadataJSON", tab: "process" });
-    }
+    });
   }
 
   modeLabel(entry: HistoryEntry): string {
     if (entry.Mode === "destroy") {
-      const strat =
-        entry.Strategy === "warp"
-          ? this.translate.instant("process.strategy.warp")
-          : entry.Strategy === "noise"
-            ? this.translate.instant("process.strategy.noise")
-            : this.translate.instant("process.strategy.auto");
+      const strategy = entry.Strategy === "warp" || entry.Strategy === "noise" ? entry.Strategy : "auto";
+      const strat = this.translate.instant(`process.strategy.${strategy}`);
       return `${this.translate.instant("process.mode.destroy")} · ${strat}`;
     }
     return this.translate.instant("process.mode.strip");
@@ -1350,7 +1212,7 @@ function fileExt(path: string): string {
 }
 
 export function isMediaPath(path: string): boolean {
-  return MEDIA_EXT.has(fileExt(path));
+  return mediaKind(path) !== null;
 }
 
 export function isImagePath(path: string): boolean {

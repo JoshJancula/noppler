@@ -5,6 +5,8 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/JoshJancula/noppler/internal/dsp"
@@ -13,10 +15,7 @@ import (
 
 type fakeMedia struct {
 	probe ffmpeg.Info
-	t     *testing.T
 }
-
-func (f fakeMedia) Local() bool { return true }
 
 func (f fakeMedia) Probe(context.Context, string) (ffmpeg.Info, error) {
 	return f.probe, nil
@@ -46,9 +45,7 @@ func TestProcessStrip(t *testing.T) {
 	dir := t.TempDir()
 	in := filepath.Join(dir, "in.mp4")
 	out := filepath.Join(dir, "out.mp4")
-	if err := os.WriteFile(in, []byte("video"), 0o640); err != nil {
-		t.Fatal(err)
-	}
+	writeFile(t, in, []byte("video"))
 	var stages []string
 	res, err := Process(context.Background(), Options{
 		Input:  in,
@@ -70,7 +67,7 @@ func TestProcessStrip(t *testing.T) {
 		t.Fatalf("bad output file: %v %q", err, b)
 	}
 	for _, need := range []string{"validate", "probe", "extract", "dsp", "remux", "done"} {
-		if !containsStage(stages, need) {
+		if !slices.Contains(stages, need) {
 			t.Fatalf("missing stage %s in %v", need, stages)
 		}
 	}
@@ -80,9 +77,7 @@ func TestProcessAudioOnly(t *testing.T) {
 	dir := t.TempDir()
 	in := filepath.Join(dir, "clip.wav")
 	out := filepath.Join(dir, "clip_out.wav")
-	if err := os.WriteFile(in, []byte("audio"), 0o640); err != nil {
-		t.Fatal(err)
-	}
+	writeFile(t, in, []byte("audio"))
 	var stages []string
 	res, err := Process(context.Background(), Options{
 		Input:  in,
@@ -100,17 +95,14 @@ func TestProcessAudioOnly(t *testing.T) {
 	if err != nil || string(b) != "fake-audio" {
 		t.Fatalf("bad output: %v %q", err, b)
 	}
-	if !containsStage(stages, "encode") || containsStage(stages, "remux") {
+	if !slices.Contains(stages, "encode") || slices.Contains(stages, "remux") {
 		t.Fatalf("stages %v", stages)
 	}
 }
 
 func TestProcessDestroy(t *testing.T) {
 	dir := t.TempDir()
-	in := filepath.Join(dir, "in.mov")
-	if err := os.WriteFile(in, []byte("video"), 0o640); err != nil {
-		t.Fatal(err)
-	}
+	in := writeFile(t, filepath.Join(dir, "in.mov"), []byte("video"))
 	res, err := Process(context.Background(), Options{
 		Input:    in,
 		Mode:     ModeDestroy,
@@ -148,10 +140,7 @@ func TestProcessRejectsSamePath(t *testing.T) {
 
 func TestProcessReplaceOriginal(t *testing.T) {
 	dir := t.TempDir()
-	in := filepath.Join(dir, "in.mp4")
-	if err := os.WriteFile(in, []byte("video"), 0o640); err != nil {
-		t.Fatal(err)
-	}
+	in := writeFile(t, filepath.Join(dir, "in.mp4"), []byte("video"))
 	res, err := Process(context.Background(), Options{
 		Input:           in,
 		Mode:            ModeStrip,
@@ -173,11 +162,73 @@ func TestProcessReplaceOriginal(t *testing.T) {
 	}
 }
 
-func containsStage(stages []string, want string) bool {
-	for _, s := range stages {
-		if s == want {
-			return true
-		}
+func TestWAVRoundTrip(t *testing.T) {
+	rate, chans := 8000, 1
+	n := rate / 10
+	samples := make([]float64, n)
+	for i := range samples {
+		samples[i] = 0.25 * math.Sin(2*math.Pi*440*float64(i)/float64(rate))
 	}
-	return false
+	in := dsp.PCM{SampleRate: rate, Channels: chans, Samples: samples}
+	path := filepath.Join(t.TempDir(), "t.wav")
+	if err := writeWAV(path, in); err != nil {
+		t.Fatal(err)
+	}
+	out, err := readWAV(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out.SampleRate != rate || out.Channels != chans || len(out.Samples) != len(samples) {
+		t.Fatalf("%+v", out)
+	}
+}
+
+func TestDefaultOutputPath(t *testing.T) {
+	got := defaultOutputPath("/a/b/clip.mp4")
+	if got != "/a/b/clip_noppler.mp4" {
+		t.Fatalf("%q", got)
+	}
+}
+
+func TestAnalyzeReadsAudioAndWritesNothing(t *testing.T) {
+	dir := t.TempDir()
+	in := writeFile(t, filepath.Join(dir, "in.mp4"), []byte("video"))
+	res, err := Analyze(context.Background(), AnalyzeOptions{
+		Input: in,
+		Media: fakeMedia{probe: ffmpeg.Info{HasAudio: true, HasVideo: true, SampleRate: 8000, Channels: 1, DurationSec: 1}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Audio.SampleRate != 8000 || res.Audio.Channels != 1 || res.Audio.Stereo != nil {
+		t.Fatalf("unexpected analysis: %+v", res.Audio)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 {
+		t.Fatalf("analyze wrote beside the input: %v", entries)
+	}
+}
+
+func TestAnalyzeRejectsNoAudio(t *testing.T) {
+	dir := t.TempDir()
+	in := writeFile(t, filepath.Join(dir, "in.mp4"), []byte("video"))
+	_, err := Analyze(context.Background(), AnalyzeOptions{
+		Input: in,
+		Media: fakeMedia{probe: ffmpeg.Info{HasVideo: true}},
+	})
+	if err == nil || !strings.Contains(err.Error(), "no audio") {
+		t.Fatalf("want a no-audio error, got %v", err)
+	}
+}
+
+// writeFile writes body to path and returns path.
+func writeFile(t *testing.T, path string, body []byte) string {
+	t.Helper()
+	if err := os.WriteFile(path, body, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	return path
 }

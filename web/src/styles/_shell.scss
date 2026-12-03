@@ -75,13 +75,6 @@ body {
   pointer-events: none;
 }
 
-.brand-tag {
-  max-width: 22rem;
-  color: var(--n-muted);
-  font-size: var(--n-text-sm);
-  line-height: var(--n-leading-snug);
-}
-
 .topnav {
   display: flex;
   align-items: center;
@@ -164,9 +157,5 @@ body {
 
   .main {
     padding: var(--n-space-5);
-  }
-
-  .brand-tag {
-    max-width: none;
   }
 }

@@ -168,10 +168,12 @@ describe("ProcessPage analysis labels", () => {
   });
 
   it("names a tone's strength and persistence", () => {
-    expect(page.lineLabel({ Hz: 295.9, DB: 12.2, Segments: 1, Of: 1 })).toBe(
-      'analyze.line {"hz":"296","strength":"analyze.tone.strong","db":12,"when":"analyze.tone.throughout"}',
+    const strong = { Hz: 295.9, DB: 12.2, Segments: 1, Of: 1 };
+    const clear = { Hz: 58.6, DB: 7.7, Segments: 2, Of: 6 };
+    expect([page.lineHz(strong), page.lineStrengthKey(strong), page.lineDb(strong), page.lineWhen(strong)]).toEqual(
+      ["296", "analyze.tone.strong", 12, "analyze.tone.throughout"],
     );
-    expect(page.lineLabel({ Hz: 58.6, DB: 7.7, Segments: 2, Of: 6 })).toContain('"hz":"58.6","strength":"analyze.tone.clear"');
+    expect([page.lineHz(clear), page.lineStrengthKey(clear)]).toEqual(["58.6", "analyze.tone.clear"]);
   });
 
   it("summarises what matters, warnings first", () => {
@@ -270,12 +272,10 @@ describe("ProcessPage before and after", () => {
   };
   Object.defineProperty(page, "comparisons", { value: signal([pair]) });
   Object.defineProperty(page, "compareSide", { value: signal(new Map()) });
-  Object.defineProperty(page, "primaryOutput", { value: signal("/a/clip_noppler.mov") });
 
-  it("finds a file's comparison by its original path or the run's output", () => {
+  it("finds a file's comparison by its original path", () => {
     expect(page.comparisonFor("/a/clip.mov")).toBe(pair);
     expect(page.comparisonFor("/a/other.mov")).toBeUndefined();
-    expect(page.primaryComparison()).toBe(pair);
   });
 
   it("shows the processed side first and remembers the chosen side per file", () => {

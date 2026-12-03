@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"path/filepath"
 	"sync"
 	"time"
 
@@ -34,17 +33,6 @@ var dockIcon []byte
 var version = "dev"
 
 type dialogs struct{}
-
-func (dialogs) OpenMedia(ctx context.Context) (string, error) {
-	return wr.OpenFileDialog(ctx, wr.OpenDialogOptions{
-		Title: i18n.T("en", "dialog.open.title", nil),
-		Filters: []wr.FileFilter{
-			{DisplayName: "Media", Pattern: "*.mp4;*.mov;*.mkv;*.webm;*.m4v;*.avi;*.wav;*.mp3;*.m4a;*.aac;*.flac;*.ogg;*.aiff;*.aif"},
-			{DisplayName: "Audio", Pattern: "*.wav;*.mp3;*.m4a;*.aac;*.flac;*.ogg;*.aiff;*.aif"},
-			{DisplayName: "Video", Pattern: "*.mp4;*.mov;*.mkv;*.webm;*.m4v;*.avi"},
-		},
-	})
-}
 
 func (dialogs) OpenScrubFiles(ctx context.Context) ([]string, error) {
 	return wr.OpenMultipleFilesDialog(ctx, wr.OpenDialogOptions{
@@ -130,7 +118,6 @@ func (p *logPublisher) schedule() {
 }
 
 func main() {
-	home, _ := os.UserHomeDir()
 	_ = os.MkdirAll(paths.StateDir(os.Getenv, ""), 0o750)
 
 	holder := &appCtx{}
@@ -155,7 +142,7 @@ func main() {
 		log.Fatal(err)
 	}
 
-	service := desktop.New(filepath.Join(home, ".noppler"), desktop.Dependencies{
+	service := desktop.New(desktop.Dependencies{
 		Context: holder.get,
 		Dialogs: dialogs{},
 		Events:  ev,
@@ -163,7 +150,7 @@ func main() {
 	})
 
 	err = wails.Run(&options.App{
-		Title:            fmt.Sprintf("noppler · %s", version),
+		Title:            fmt.Sprintf("Noppler · %s", version),
 		Width:            1100,
 		Height:           760,
 		MinWidth:         880,

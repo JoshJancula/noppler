@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 
 	"github.com/JoshJancula/noppler/internal/dsp"
+	"github.com/JoshJancula/noppler/internal/ffmpeg"
 	"github.com/JoshJancula/noppler/internal/history"
 	"github.com/JoshJancula/noppler/internal/pipeline"
 )
@@ -268,28 +269,20 @@ func (s *Service) analyzeFiles(ctx context.Context, items []fileItem, record boo
 		if !record {
 			continue
 		}
-		kind := "audio"
-		if res.Info.HasVideo {
-			kind = "video"
-		}
 		_ = s.hist.Add(history.Entry{
 			Input:      it.input,
 			Action:     history.ActionAnalyze,
-			Kind:       kind,
+			Kind:       mediaKind(res.Info),
 			DurationMs: res.Duration.Milliseconds(),
-			Items:      confirmedPasses(res.Audio.Passes),
+			Items:      res.Audio.ConfirmedPasses(),
 		})
 	}
 	return out, nil
 }
 
-// confirmedPasses counts the passes the report counts as vehicles.
-func confirmedPasses(ps []dsp.PassFinding) int {
-	n := 0
-	for _, p := range ps {
-		if !p.Possible {
-			n++
-		}
+func mediaKind(info ffmpeg.Info) string {
+	if info.HasVideo {
+		return "video"
 	}
-	return n
+	return "audio"
 }

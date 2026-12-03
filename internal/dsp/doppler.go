@@ -251,10 +251,6 @@ type dopGrid struct {
 	slack float64
 }
 
-func newDopGrid(src []float64, rate int, loHz, hiHz float64) *dopGrid {
-	return newGrid(src, rate, loHz, hiHz, false)
-}
-
 // slowGeometry is the slow search's window (the power of two nearest
 // slowWindowSec) and hop.
 func slowGeometry(rate int) (int, int) {
@@ -343,17 +339,13 @@ func newGrid(src []float64, rate int, loHz, hiHz float64, long bool) *dopGrid {
 // realign averages the grid over the guess's event window after undoing its
 // Doppler shift, indexed by rest log-frequency.
 func (g *dopGrid) realign(gs dopGuess, avg []float64, cnt []int) {
-	realignRows(g.z, g.frameT, dopLogStep, gs, avg, cnt, 0)
+	realignPair(g.z, nil, g.frameT, dopLogStep, gs, avg, nil, cnt, 0)
 }
 
 // realignSide is realign over the approach (side < 0), the recession
 // (side > 0) or both (0).
 func (g *dopGrid) realignSide(gs dopGuess, avg []float64, cnt []int, side int) {
-	realignRows(g.z, g.frameT, dopLogStep, gs, avg, cnt, side)
-}
-
-func realignRows(z [][]float32, frameT []float64, step float64, gs dopGuess, avg []float64, cnt []int, side int) {
-	realignPair(z, nil, frameT, step, gs, avg, nil, cnt, side)
+	realignPair(g.z, nil, g.frameT, dopLogStep, gs, avg, nil, cnt, side)
 }
 
 // realignPair realigns one or two grids of the same shape under one guess
@@ -473,13 +465,7 @@ func topLines(avg []float64, cnt []int, minCnt int) (float64, []int) {
 		score += avg[j]
 	}
 	score /= dopTopK
-	vals := make([]float64, 0, len(avg))
-	for j, v := range avg {
-		if cnt[j] >= minCnt {
-			vals = append(vals, v)
-		}
-	}
-	med, spread := medianSpread(vals)
+	med, spread, _ := countedSpread(avg, cnt, minCnt)
 	var lines []int
 	for _, j := range peaks {
 		if avg[j] < med+dopLineZ*spread {
@@ -490,17 +476,37 @@ func topLines(avg []float64, cnt []int, minCnt int) (float64, []int) {
 	return score, lines
 }
 
+// median sorts v and returns its upper median.
+func median(v []float64) float64 {
+	sort.Float64s(v)
+	return v[len(v)/2]
+}
+
+// countedSpread is medianSpread over the values in avg whose count in cnt
+// is at least minCnt; ok is false when there are none.
+func countedSpread(avg []float64, cnt []int, minCnt int) (med, spread float64, ok bool) {
+	vals := make([]float64, 0, len(avg))
+	for j, v := range avg {
+		if cnt[j] >= minCnt {
+			vals = append(vals, v)
+		}
+	}
+	if len(vals) == 0 {
+		return 0, 0, false
+	}
+	med, spread = medianSpread(vals)
+	return med, spread, true
+}
+
 // medianSpread returns the median and a robust standard deviation (1.4826
 // times the median absolute deviation).
 func medianSpread(v []float64) (float64, float64) {
-	s := append([]float64(nil), v...)
-	sort.Float64s(s)
-	med := s[len(s)/2]
+	s := slices.Clone(v)
+	med := median(s)
 	for i := range s {
 		s[i] = math.Abs(s[i] - med)
 	}
-	sort.Float64s(s)
-	return med, 1.4826 * s[len(s)/2]
+	return med, 1.4826 * median(s)
 }
 
 // search returns the best confirmed guess and the robust z of its score
@@ -756,16 +762,10 @@ func (g *dopGrid) confirm(gs dopGuess) []float64 {
 		c := make([]int, g.nlog)
 		g.realignSide(gs, a, c, side)
 		minCnt := max(2, maxInt(c)/2)
-		var vals []float64
-		for j, v := range a {
-			if c[j] >= minCnt {
-				vals = append(vals, v)
-			}
-		}
-		if len(vals) == 0 {
+		med, spread, ok := countedSpread(a, c, minCnt)
+		if !ok {
 			return func(int) bool { return false }
 		}
-		med, spread := medianSpread(vals)
 		return func(j int) bool {
 			for k := max(0, j-2); k <= min(g.nlog-1, j+2); k++ {
 				if c[k] >= minCnt && a[k] >= med+dopSideZ*spread {
@@ -996,7 +996,7 @@ func (g *dopGrid) completePassFamily(gs dopGuess) []float64 {
 		bins[i] = int(math.Round(hz / unit))
 	}
 	sort.Ints(bins)
-	f0, _, ok := familyFundamental(bins, unit)
+	f0, ok := familyFundamental(bins, unit)
 	if !ok {
 		if f0, ok = pairFundamental(gs.lines); !ok && !gs.long {
 			return gs.lines
@@ -1019,13 +1019,7 @@ func (g *dopGrid) completePassFamily(gs dopGuess) []float64 {
 	cnt := make([]int, g.nlog)
 	g.realign(gs, avg, cnt)
 	minCnt := max(4, maxInt(cnt)/2)
-	var vals []float64
-	for j, v := range avg {
-		if cnt[j] >= minCnt {
-			vals = append(vals, v)
-		}
-	}
-	med, spread := medianSpread(vals)
+	med, spread, _ := countedSpread(avg, cnt, minCnt)
 	hiHz := g.loHz * math.Exp(float64(g.nlog-1)*dopLogStep)
 	// Engines' harmonics fade upward; past twice the highest found one, a
 	// hint is more likely speech.
@@ -1107,8 +1101,7 @@ func slowFundamental(f0 float64, lines []float64) float64 {
 // fan tone and its double): when they are small multiples of one
 // fundamental within 1 %, it returns that fundamental.
 func pairFundamental(lines []float64) (float64, bool) {
-	s := append([]float64(nil), lines...)
-	sort.Float64s(s)
+	s := slices.Sorted(slices.Values(lines))
 	if distinctLines(s) != 2 {
 		return 0, false
 	}
@@ -1129,29 +1122,24 @@ func pairFundamental(lines []float64) (float64, bool) {
 // and source-free scenes, 10 s and 30 s: one line up to z 9.0, two up to
 // 10.0, three up to 7.8, four or more up to 7.2. Sources reached z 9-35.
 func enoughLines(hz []float64, z float64) bool {
-	return z >= gateZ(hz)
-}
-
-// gateZ is the z a guess with these confirmed lines needs.
-func gateZ(hz []float64) float64 {
+	need := math.Inf(1)
 	switch n := distinctLines(hz); {
 	case n >= 4:
-		return dopManyZ
+		need = dopManyZ
 	case n == 3:
-		return dopMinZ
+		need = dopMinZ
 	case n == 2:
-		return dopDetectZ
+		need = dopDetectZ
 	case n == 1:
-		return dopSingleZ
+		need = dopSingleZ
 	}
-	return math.Inf(1)
+	return z >= need
 }
 
 // distinctLines counts lines more than 3 % apart: one feature often shows as
 // a few split peaks, and a pass needs separate harmonics.
 func distinctLines(hz []float64) int {
-	s := append([]float64(nil), hz...)
-	sort.Float64s(s)
+	s := slices.Sorted(slices.Values(hz))
 	n := 0
 	for i, f := range s {
 		if i == 0 || f > s[i-1]*1.03 {
@@ -1283,25 +1271,6 @@ func (g dopGuess) withFamily(lo, hi float64) dopGuess {
 	return out
 }
 
-// withoutDuplicates appends the slow passes that are not a fast pass found
-// again.
-func withoutDuplicates(fast, slow []dopGuess) []dopGuess {
-	out := fast
-	for _, s := range slow {
-		dup := false
-		for _, f := range fast {
-			if math.Abs(s.t0-f.t0) < 2 && math.Abs(math.Log(s.beta/f.beta)) < 0.3 {
-				dup = true
-				break
-			}
-		}
-		if !dup {
-			out = append(out, s)
-		}
-	}
-	return out
-}
-
 func gridPasses(g *dopGrid, measure bool) []dopGuess {
 	var found []dopGuess
 	under := false
@@ -1340,10 +1309,8 @@ func gridPasses(g *dopGrid, measure bool) []dopGuess {
 // that let familyF0 name its fundamental, but its lines still sit one blade
 // rate apart.
 func rotorGap(lines []float64) float64 {
-	s := append([]float64(nil), lines...)
-	sort.Float64s(s)
 	var d []float64
-	for _, f := range s {
+	for _, f := range slices.Sorted(slices.Values(lines)) {
 		if len(d) == 0 || f > d[len(d)-1]*1.03 {
 			d = append(d, f)
 		}
@@ -1398,7 +1365,7 @@ func familyF0(lines []float64) (float64, bool) {
 		bins[i] = int(math.Round(hz / unit))
 	}
 	sort.Ints(bins)
-	if f0, _, ok := familyFundamental(bins, unit); ok {
+	if f0, ok := familyFundamental(bins, unit); ok {
 		return f0, true
 	}
 	return pairFundamental(lines)
@@ -1504,13 +1471,7 @@ func (g *dopGrid) combRefine(c dopGuess) dopGuess {
 	// Keep the multiples that show in the realigned average, like
 	// completePassFamily does, so a dense comb does not notch the band.
 	minCnt := max(4, maxInt(cnt)/2)
-	var vals []float64
-	for j, v := range avg {
-		if cnt[j] >= minCnt {
-			vals = append(vals, v)
-		}
-	}
-	med, spread := medianSpread(vals)
+	med, spread, _ := countedSpread(avg, cnt, minCnt)
 	// The comb's multiples that show in the realigned average, up to twice
 	// the highest line the search found, so a comb does not notch the band.
 	top := 0.0
@@ -1540,16 +1501,6 @@ func (g *dopGrid) combRefine(c dopGuess) dopGuess {
 		return c
 	}
 	return best
-}
-
-func uniqueInts(s []int) []int {
-	out := s[:0]
-	for i, v := range s {
-		if i == 0 || v != s[i-1] {
-			out = append(out, v)
-		}
-	}
-	return out
 }
 
 // dopBaselineSec is the half-width of the stretch each bin's typical level is
@@ -1619,7 +1570,6 @@ func subtractBaseline(z [][]float32, frameT []float64) {
 	}
 }
 
-// median32 is the upper median of v; it reorders v.
 // subtractClipMedian removes each bin's median over the whole clip.
 func subtractClipMedian(z [][]float32) {
 	if len(z) == 0 {
@@ -1637,6 +1587,7 @@ func subtractClipMedian(z [][]float32) {
 	}
 }
 
+// median32 is the upper median of v; it reorders v.
 func median32(v []float32) float32 {
 	k := len(v) / 2
 	lo, hi := 0, len(v)-1

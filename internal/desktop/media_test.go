@@ -15,7 +15,7 @@ func TestPreviewMediaServesRanges(t *testing.T) {
 	if err := os.WriteFile(path, []byte("0123456789"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s := New(t.TempDir(), Dependencies{})
+	s := New(Dependencies{})
 	m, err := s.PreviewMedia(path)
 	if err != nil {
 		t.Fatal(err)
@@ -47,7 +47,7 @@ func TestMediaHandlerRefusesUnknown(t *testing.T) {
 	if err := os.WriteFile(path, []byte("RIFF"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s := New(t.TempDir(), Dependencies{})
+	s := New(Dependencies{})
 	m, err := s.PreviewMedia(path)
 	if err != nil || m.Video {
 		t.Fatalf("audio preview = %+v, %v", m, err)

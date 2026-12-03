@@ -129,10 +129,7 @@ func ReadTail(dir string, maxBytes int64) (string, error) {
 		return "", err
 	}
 	size := st.Size()
-	start := int64(0)
-	if size > maxBytes {
-		start = size - maxBytes
-	}
+	start := max(size-maxBytes, 0)
 	if _, err := f.Seek(start, 0); err != nil {
 		return "", err
 	}

@@ -1,0 +1,10 @@
+version: "2"
+linters:
+  exclusions:
+    presets:
+      - std-error-handling
+    rules:
+      # Squaring a compound expression reads better as math.Pow than as a
+      # temporary multiplied by itself.
+      - linters: [staticcheck]
+        text: QF1005

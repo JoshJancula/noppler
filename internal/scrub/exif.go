@@ -168,26 +168,26 @@ func typeSize(t uint16) int {
 }
 
 // entryRaw returns the value bytes of the IFD entry at e, or nil if malformed.
-func entryRaw(tiff []byte, bo binary.ByteOrder, e int) (typ uint16, count int, raw []byte) {
+func entryRaw(tiff []byte, bo binary.ByteOrder, e int) (typ uint16, raw []byte) {
 	typ = bo.Uint16(tiff[e+2:])
-	count = int(bo.Uint32(tiff[e+4:]))
+	count := int(bo.Uint32(tiff[e+4:]))
 	size := typeSize(typ) * count
 	if size <= 0 || count < 0 || size > len(tiff) {
-		return typ, count, nil
+		return typ, nil
 	}
 	if size <= 4 {
-		return typ, count, tiff[e+8 : e+8+size]
+		return typ, tiff[e+8 : e+8+size]
 	}
 	off := int(bo.Uint32(tiff[e+8:]))
 	if off < 0 || off+size > len(tiff) {
-		return typ, count, nil
+		return typ, nil
 	}
-	return typ, count, tiff[off : off+size]
+	return typ, tiff[off : off+size]
 }
 
 // entryText renders ASCII entries; binary entries (maker notes, UIDs) yield "".
 func entryText(tiff []byte, bo binary.ByteOrder, e int) string {
-	typ, _, raw := entryRaw(tiff, bo, e)
+	typ, raw := entryRaw(tiff, bo, e)
 	if typ == 2 && raw != nil {
 		return cleanText(raw)
 	}
@@ -228,7 +228,7 @@ func gpsValue(tiff []byte, bo binary.ByteOrder, off, n int) string {
 		if e+12 > len(tiff) {
 			break
 		}
-		typ, _, raw := entryRaw(tiff, bo, e)
+		typ, raw := entryRaw(tiff, bo, e)
 		if raw == nil {
 			continue
 		}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"os"
 	"path/filepath"
 	"time"
 
@@ -34,67 +33,26 @@ type AnalyzeResult struct {
 // detectors find in it. It writes nothing beside the input.
 func Analyze(ctx context.Context, opt AnalyzeOptions) (AnalyzeResult, error) {
 	start := time.Now()
-	log := opt.Logger
-	if log == nil {
-		log = slog.Default()
-	}
-	progress := opt.OnProgress
-	if progress == nil {
-		progress = func(Progress) {}
-	}
-	report := func(stage string, pct int, msg string) {
-		progress(Progress{Stage: stage, Percent: pct, Message: msg})
-		log.Info("analyze", "stage", stage, "percent", pct, "msg", msg)
-	}
-
-	report("validate", 5, "checking input")
-	if opt.Input == "" {
-		return AnalyzeResult{}, fmt.Errorf("analyze: input is required")
-	}
-	inAbs, err := filepath.Abs(opt.Input)
+	j, err := newJob("analyze", opt.Input, opt.Logger, opt.OnProgress)
 	if err != nil {
 		return AnalyzeResult{}, err
 	}
-	if st, err := os.Stat(inAbs); err != nil || st.IsDir() {
-		return AnalyzeResult{}, fmt.Errorf("analyze: input not found: %s", opt.Input)
-	}
-
-	workDir := opt.WorkDir
-	if workDir == "" {
-		workDir, err = os.MkdirTemp("", "noppler-analyze-*")
-		if err != nil {
-			return AnalyzeResult{}, err
-		}
-		defer os.RemoveAll(workDir)
-	} else if err := os.MkdirAll(workDir, 0o750); err != nil {
+	defer j.close()
+	if err := j.stage(opt.WorkDir, opt.Image, opt.Media); err != nil {
 		return AnalyzeResult{}, err
 	}
-
-	media := opt.Media
-	if media == nil {
-		client, err := ffmpeg.New(ffmpeg.Options{Image: opt.Image, WorkDir: workDir})
-		if err != nil {
-			return AnalyzeResult{}, err
-		}
-		media = client
-	}
-
-	staged := filepath.Join(workDir, "input"+ext(inAbs))
-	if err := copyFile(inAbs, staged); err != nil {
-		return AnalyzeResult{}, fmt.Errorf("analyze: stage input: %w", err)
-	}
-	report("probe", 15, "probing media")
-	info, err := media.Probe(ctx, staged)
+	j.report("probe", 15, "probing media")
+	info, err := j.media.Probe(ctx, j.staged)
 	if err != nil {
 		return AnalyzeResult{}, err
 	}
 	if !info.HasAudio {
-		return AnalyzeResult{}, fmt.Errorf("analyze: %s has no audio stream", filepath.Base(inAbs))
+		return AnalyzeResult{}, fmt.Errorf("analyze: %s has no audio stream", filepath.Base(j.input))
 	}
 
-	report("extract", 30, "extracting audio")
-	wav := filepath.Join(workDir, "audio.wav")
-	if err := media.ExtractWAV(ctx, staged, wav); err != nil {
+	j.report("extract", 30, "extracting audio")
+	wav := filepath.Join(j.work, "audio.wav")
+	if err := j.media.ExtractWAV(ctx, j.staged, wav); err != nil {
 		return AnalyzeResult{}, err
 	}
 	pcm, err := readWAV(wav)
@@ -102,16 +60,13 @@ func Analyze(ctx context.Context, opt AnalyzeOptions) (AnalyzeResult, error) {
 		return AnalyzeResult{}, err
 	}
 
-	report("analyze", 50, "measuring audio cues")
+	j.report("analyze", 50, "measuring audio cues")
 	audio, err := dsp.AnalyzeProgress(ctx, pcm, func(pct int) {
-		if pct < 50 {
-			pct = 50
-		}
-		report("analyze", pct, "measuring audio cues")
+		j.report("analyze", max(pct, 50), "measuring audio cues")
 	})
 	if err != nil {
 		return AnalyzeResult{}, err
 	}
-	report("done", 100, "analysis complete")
-	return AnalyzeResult{Input: inAbs, Info: info, Audio: audio, Duration: time.Since(start)}, nil
+	j.report("done", 100, "analysis complete")
+	return AnalyzeResult{Input: j.input, Info: info, Audio: audio, Duration: time.Since(start)}, nil
 }

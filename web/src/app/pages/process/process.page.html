@@ -157,95 +157,27 @@
           </div>
 
           <div class="proc-actions-grid" role="group" [attr.aria-labelledby]="'proc-actions-label'">
-            <button
-              type="button"
-              class="mode-option"
-              role="checkbox"
-              [attr.aria-checked]="inspect()"
-              [class.active]="inspect()"
-              [disabled]="busy()"
-              (click)="toggleInspect()"
-            >
-              <span class="mode-mark" aria-hidden="true"></span>
-              <span class="mode-copy">
-                <span class="choice-title">
-                  <ion-icon name="search-outline" aria-hidden="true"></ion-icon>
-                  {{ "process.action.inspect" | translate }}
+            @for (o of actionOptions; track o.id) {
+              <button
+                type="button"
+                class="mode-option"
+                role="checkbox"
+                [attr.aria-checked]="o.on()"
+                [class.active]="o.on()"
+                [attr.aria-disabled]="o.allowed ? !o.allowed() : null"
+                [disabled]="busy() || (!!o.allowed && !o.allowed())"
+                (click)="o.toggle()"
+              >
+                <span class="mode-mark" aria-hidden="true"></span>
+                <span class="mode-copy">
+                  <span class="choice-title">
+                    <ion-icon [name]="o.icon" aria-hidden="true"></ion-icon>
+                    {{ "process.action." + o.id | translate }}
+                  </span>
+                  <span class="choice-help">{{ (o.blocked?.() || "process.action." + o.id + "_help") | translate }}</span>
                 </span>
-                <span class="choice-help">{{ "process.action.inspect_help" | translate }}</span>
-              </span>
-            </button>
-
-            <button
-              type="button"
-              class="mode-option"
-              role="checkbox"
-              [attr.aria-checked]="scrub()"
-              [class.active]="scrub()"
-              [disabled]="busy()"
-              (click)="toggleScrub()"
-            >
-              <span class="mode-mark" aria-hidden="true"></span>
-              <span class="mode-copy">
-                <span class="choice-title">
-                  <ion-icon name="brush-outline" aria-hidden="true"></ion-icon>
-                  {{ "process.action.scrub" | translate }}
-                </span>
-                <span class="choice-help">{{ "process.action.scrub_help" | translate }}</span>
-              </span>
-            </button>
-
-            <button
-              type="button"
-              class="mode-option"
-              role="checkbox"
-              [attr.aria-checked]="doppler()"
-              [class.active]="doppler()"
-              [attr.aria-disabled]="!dopplerAllowed()"
-              [disabled]="busy() || !dopplerAllowed()"
-              (click)="toggleDoppler()"
-            >
-              <span class="mode-mark" aria-hidden="true"></span>
-              <span class="mode-copy">
-                <span class="choice-title">
-                  <ion-icon name="pulse-outline" aria-hidden="true"></ion-icon>
-                  {{ "process.action.doppler" | translate }}
-                </span>
-                <span class="choice-help">
-                  @if (dopplerBlockedReason()) {
-                    {{ dopplerBlockedReason() | translate }}
-                  } @else {
-                    {{ "process.action.doppler_help" | translate }}
-                  }
-                </span>
-              </span>
-            </button>
-
-            <button
-              type="button"
-              class="mode-option"
-              role="checkbox"
-              [attr.aria-checked]="analyze()"
-              [class.active]="analyze()"
-              [attr.aria-disabled]="!analyzeAllowed()"
-              [disabled]="busy() || !analyzeAllowed()"
-              (click)="toggleAnalyze()"
-            >
-              <span class="mode-mark" aria-hidden="true"></span>
-              <span class="mode-copy">
-                <span class="choice-title">
-                  <ion-icon name="analytics-outline" aria-hidden="true"></ion-icon>
-                  {{ "process.action.analyze" | translate }}
-                </span>
-                <span class="choice-help">
-                  @if (analyzeBlockedReason()) {
-                    {{ analyzeBlockedReason() | translate }}
-                  } @else {
-                    {{ "process.action.analyze_help" | translate }}
-                  }
-                </span>
-              </span>
-            </button>
+              </button>
+            }
           </div>
         </section>
       }
@@ -259,20 +191,7 @@
 
           <div class="proc-options-stack">
             @if (showOrientation()) {
-              <button
-                type="button"
-                class="sc-switch"
-                role="switch"
-                [attr.aria-checked]="keepOrientation()"
-                [disabled]="busy()"
-                (click)="keepOrientation.set(!keepOrientation())"
-              >
-                <span class="sc-track" aria-hidden="true"></span>
-                <span class="mode-copy">
-                  <span class="choice-title">{{ "scrub.keep_orientation" | translate }}</span>
-                  <span class="choice-help">{{ "scrub.keep_orientation_help" | translate }}</span>
-                </span>
-              </button>
+              <ng-container *ngTemplateOutlet="switchOption; context: { $implicit: keepOrientation, key: 'scrub.keep_orientation' }" />
             }
 
             @if (doppler()) {
@@ -280,36 +199,9 @@
                 <section class="section" aria-labelledby="process-mode-label">
                   <h3 class="section-title" id="process-mode-label">{{ "process.mode" | translate }}</h3>
                   <div class="proc-mode-grid" role="radiogroup" [attr.aria-labelledby]="'process-mode-label'">
-                    <button
-                      type="button"
-                      class="mode-option"
-                      role="radio"
-                      [attr.aria-checked]="mode() === 'strip'"
-                      [class.active]="mode() === 'strip'"
-                      [disabled]="busy()"
-                      (click)="mode.set('strip')"
-                    >
-                      <span class="mode-mark" aria-hidden="true"></span>
-                      <span class="mode-copy">
-                        <span class="choice-title">{{ "process.mode.strip" | translate }}</span>
-                        <span class="choice-help">{{ "process.mode.strip_help" | translate }}</span>
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      class="mode-option"
-                      role="radio"
-                      [attr.aria-checked]="mode() === 'destroy'"
-                      [class.active]="mode() === 'destroy'"
-                      [disabled]="busy()"
-                      (click)="mode.set('destroy')"
-                    >
-                      <span class="mode-mark" aria-hidden="true"></span>
-                      <span class="mode-copy">
-                        <span class="choice-title">{{ "process.mode.destroy" | translate }}</span>
-                        <span class="choice-help">{{ "process.mode.destroy_help" | translate }}</span>
-                      </span>
-                    </button>
+                    @for (v of ["strip", "destroy"]; track v) {
+                      <ng-container *ngTemplateOutlet="radioOption; context: { $implicit: mode, value: v, key: 'process.mode' }" />
+                    }
                   </div>
                 </section>
 
@@ -317,111 +209,20 @@
                   <section class="section proc-strategy" aria-labelledby="process-strategy-label">
                     <h3 class="section-title" id="process-strategy-label">{{ "process.strategy" | translate }}</h3>
                     <div class="proc-mode-grid" role="radiogroup" [attr.aria-labelledby]="'process-strategy-label'">
-                      <button
-                        type="button"
-                        class="mode-option"
-                        role="radio"
-                        [attr.aria-checked]="strategy() === 'auto'"
-                        [class.active]="strategy() === 'auto'"
-                        [disabled]="busy()"
-                        (click)="strategy.set('auto')"
-                      >
-                        <span class="mode-mark" aria-hidden="true"></span>
-                        <span class="mode-copy">
-                          <span class="choice-title">
-                            <ion-icon name="sparkles-outline" aria-hidden="true"></ion-icon>
-                            {{ "process.strategy.auto" | translate }}
-                          </span>
-                          <span class="choice-help">{{ "process.strategy.auto_help" | translate }}</span>
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        class="mode-option"
-                        role="radio"
-                        [attr.aria-checked]="strategy() === 'warp'"
-                        [class.active]="strategy() === 'warp'"
-                        [disabled]="busy()"
-                        (click)="strategy.set('warp')"
-                      >
-                        <span class="mode-mark" aria-hidden="true"></span>
-                        <span class="mode-copy">
-                          <span class="choice-title">
-                            <ion-icon name="swap-horizontal-outline" aria-hidden="true"></ion-icon>
-                            {{ "process.strategy.warp" | translate }}
-                          </span>
-                          <span class="choice-help">{{ "process.strategy.warp_help" | translate }}</span>
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        class="mode-option"
-                        role="radio"
-                        [attr.aria-checked]="strategy() === 'noise'"
-                        [class.active]="strategy() === 'noise'"
-                        [disabled]="busy()"
-                        (click)="strategy.set('noise')"
-                      >
-                        <span class="mode-mark" aria-hidden="true"></span>
-                        <span class="mode-copy">
-                          <span class="choice-title">
-                            <ion-icon name="pulse-outline" aria-hidden="true"></ion-icon>
-                            {{ "process.strategy.noise" | translate }}
-                          </span>
-                          <span class="choice-help">{{ "process.strategy.noise_help" | translate }}</span>
-                        </span>
-                      </button>
+                      @for (v of ["auto", "warp", "noise"]; track v) {
+                        <ng-container
+                          *ngTemplateOutlet="radioOption; context: { $implicit: strategy, value: v, key: 'process.strategy', icon: strategyIcons[v] }"
+                        />
+                      }
                     </div>
                   </section>
 
                   <section class="section proc-strategy" aria-labelledby="process-strength-label">
                     <h3 class="section-title" id="process-strength-label">{{ "process.strength" | translate }}</h3>
                     <div class="proc-mode-grid proc-mode-grid-3" role="radiogroup" [attr.aria-labelledby]="'process-strength-label'">
-                      <button
-                        type="button"
-                        class="mode-option"
-                        role="radio"
-                        [attr.aria-checked]="strength() === 'gentle'"
-                        [class.active]="strength() === 'gentle'"
-                        [disabled]="busy()"
-                        (click)="strength.set('gentle')"
-                      >
-                        <span class="mode-mark" aria-hidden="true"></span>
-                        <span class="mode-copy">
-                          <span class="choice-title">{{ "process.strength.gentle" | translate }}</span>
-                          <span class="choice-help">{{ "process.strength.gentle_help" | translate }}</span>
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        class="mode-option"
-                        role="radio"
-                        [attr.aria-checked]="strength() === 'standard'"
-                        [class.active]="strength() === 'standard'"
-                        [disabled]="busy()"
-                        (click)="strength.set('standard')"
-                      >
-                        <span class="mode-mark" aria-hidden="true"></span>
-                        <span class="mode-copy">
-                          <span class="choice-title">{{ "process.strength.standard" | translate }}</span>
-                          <span class="choice-help">{{ "process.strength.standard_help" | translate }}</span>
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        class="mode-option"
-                        role="radio"
-                        [attr.aria-checked]="strength() === 'strong'"
-                        [class.active]="strength() === 'strong'"
-                        [disabled]="busy()"
-                        (click)="strength.set('strong')"
-                      >
-                        <span class="mode-mark" aria-hidden="true"></span>
-                        <span class="mode-copy">
-                          <span class="choice-title">{{ "process.strength.strong" | translate }}</span>
-                          <span class="choice-help">{{ "process.strength.strong_help" | translate }}</span>
-                        </span>
-                      </button>
+                      @for (v of ["gentle", "standard", "strong"]; track v) {
+                        <ng-container *ngTemplateOutlet="radioOption; context: { $implicit: strength, value: v, key: 'process.strength' }" />
+                      }
                     </div>
                   </section>
                 } @else {
@@ -431,34 +232,8 @@
                 <section class="section proc-audio-options" aria-labelledby="process-audio-options-label">
                   <h3 class="section-title" id="process-audio-options-label">{{ "process.audio_options" | translate }}</h3>
                   <div class="proc-mode-grid proc-switch-grid">
-                    <button
-                      type="button"
-                      class="sc-switch"
-                      role="switch"
-                      [attr.aria-checked]="decoy()"
-                      [disabled]="busy()"
-                      (click)="decoy.set(!decoy())"
-                    >
-                      <span class="sc-track" aria-hidden="true"></span>
-                      <span class="mode-copy">
-                        <span class="choice-title">{{ "process.decoy" | translate }}</span>
-                        <span class="choice-help">{{ "process.decoy_help" | translate }}</span>
-                      </span>
-                    </button>
-                    <button
-                      type="button"
-                      class="sc-switch"
-                      role="switch"
-                      [attr.aria-checked]="mono()"
-                      [disabled]="busy()"
-                      (click)="mono.set(!mono())"
-                    >
-                      <span class="sc-track" aria-hidden="true"></span>
-                      <span class="mode-copy">
-                        <span class="choice-title">{{ "process.mono" | translate }}</span>
-                        <span class="choice-help">{{ "process.mono_help" | translate }}</span>
-                      </span>
-                    </button>
+                    <ng-container *ngTemplateOutlet="switchOption; context: { $implicit: decoy, key: 'process.decoy' }" />
+                    <ng-container *ngTemplateOutlet="switchOption; context: { $implicit: mono, key: 'process.mono' }" />
                   </div>
                 </section>
               </div>
@@ -476,25 +251,7 @@
         </div>
       }
 
-      @if (progress()) {
-        <div class="sc-progress" role="status" aria-live="polite">
-          <ion-progress-bar
-            type="determinate"
-            [value]="progressPercent() / 100"
-            [attr.aria-valuenow]="progressPercent()"
-            aria-valuemin="0"
-            aria-valuemax="100"
-            [attr.aria-label]="progress()"
-          ></ion-progress-bar>
-          <p class="status busy status-center">{{ progress() }}</p>
-          @if (busy()) {
-            <ion-button type="button" fill="clear" color="danger" class="sc-progress-cancel" (click)="cancel()">
-              <ion-icon slot="start" name="close-outline" aria-hidden="true"></ion-icon>
-              {{ "process.cancel" | translate }}
-            </ion-button>
-          }
-        </div>
-      }
+      <ng-container *ngTemplateOutlet="progressBlock" />
     </div>
   } @else {
     <section class="sc-results sc-success" aria-labelledby="sc-results-label">
@@ -558,25 +315,7 @@
         }
       </div>
 
-      @if (progress()) {
-        <div class="sc-progress" role="status" aria-live="polite">
-          <ion-progress-bar
-            type="determinate"
-            [value]="progressPercent() / 100"
-            [attr.aria-valuenow]="progressPercent()"
-            aria-valuemin="0"
-            aria-valuemax="100"
-            [attr.aria-label]="progress()"
-          ></ion-progress-bar>
-          <p class="status busy status-center">{{ progress() }}</p>
-          @if (busy()) {
-            <ion-button type="button" fill="clear" color="danger" class="sc-progress-cancel" (click)="cancel()">
-              <ion-icon slot="start" name="close-outline" aria-hidden="true"></ion-icon>
-              {{ "process.cancel" | translate }}
-            </ion-button>
-          }
-        </div>
-      }
+      <ng-container *ngTemplateOutlet="progressBlock" />
 
       @if ((successKind() === "doppler" || successKind() === "both") && !scrubResults().length) {
         @for (c of comparisons(); track c.Output) {
@@ -597,31 +336,12 @@
                   <ion-icon slot="start" name="folder-open-outline" aria-hidden="true"></ion-icon>
                   {{ "scrub.open_file" | translate }}
                 </ion-button>
-                <ion-button
-                  type="button"
-                  fill="clear"
-                  color="medium"
-                  [attr.aria-expanded]="isOpen(c.Output)"
-                  (click)="toggleCard(c.Output)"
-                >
-                  <ion-icon
-                    slot="start"
-                    [name]="isOpen(c.Output) ? 'chevron-up-outline' : 'chevron-down-outline'"
-                    aria-hidden="true"
-                  ></ion-icon>
-                  {{ (isOpen(c.Output) ? "card.hide_details" : "card.show_details") | translate }}
-                </ion-button>
+                <ng-container *ngTemplateOutlet="cardToggle; context: { $implicit: c.Output }" />
               </div>
             </div>
             <p class="sc-note">{{ c.Output }}</p>
             @if (isOpen(c.Output)) {
-              <section class="an-merged" aria-label="{{ 'analyze.section.title' | translate }}">
-                <h3 class="sc-group-title an-merged-title">
-                  <ion-icon name="analytics-outline" aria-hidden="true"></ion-icon>
-                  {{ "analyze.section.title" | translate }}
-                </h3>
-                <ng-container *ngTemplateOutlet="compareBody; context: { $implicit: c }" />
-              </section>
+              <ng-container *ngTemplateOutlet="mergedAnalysis; context: { $implicit: c, body: compareBody }" />
             }
           </article>
         }
@@ -635,31 +355,7 @@
               <span class="sc-name" [attr.title]="a.Input">{{ basename(a.Input) }}</span>
               @if (!a.Error && (a.Passes.length || a.Noise?.length || a.Aircraft?.length)) {
                 <div class="sc-card-badges">
-                  @if (passCounts(a); as n) {
-                    @if (n.confirmed) {
-                      <span [attr.title]="'analyze.passes_tip' | translate" class="sc-pill sc-pill-bad">
-                        <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon>
-                        {{ "analyze.passes_n" | translate: { count: n.confirmed } }}
-                      </span>
-                    }
-                    @if (n.possible) {
-                      <span [attr.title]="'analyze.passes_possible_tip' | translate" class="sc-pill">{{ "analyze.passes_possible_n" | translate: { count: n.possible } }}</span>
-                    }
-                  }
-                  @if (noiseCounts(a); as m) {
-                    @if (m.swells) {
-                      <span [attr.title]="'analyze.noise_tip' | translate" class="sc-pill sc-pill-bad">
-                        <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon>
-                        {{ "analyze.noise_n" | translate: { count: m.swells } }}
-                      </span>
-                    }
-                    @if (m.rumbles) {
-                      <span [attr.title]="'analyze.rumble_tip' | translate" class="sc-pill">{{ "analyze.rumble_n" | translate: { count: m.rumbles } }}</span>
-                    }
-                  }
-                  @if (a.Aircraft?.length) {
-                    <span [attr.title]="'analyze.aircraft_tip' | translate" class="sc-pill">{{ "analyze.aircraft_n" | translate: { count: a.Aircraft.length } }}</span>
-                  }
+                  <ng-container *ngTemplateOutlet="analysisPills; context: { $implicit: a }" />
                 </div>
               }
             </div>
@@ -676,27 +372,12 @@
                   <ion-icon slot="start" name="flash-outline" aria-hidden="true"></ion-icon>
                   {{ "process.this_file" | translate }}
                 </ion-button>
-              }
-              @if (!a.Error) {
                 <ion-button type="button" fill="clear" (click)="reveal(a.Input)">
                   <ion-icon slot="start" name="folder-open-outline" aria-hidden="true"></ion-icon>
                   {{ "scrub.open_file" | translate }}
                 </ion-button>
               }
-              <ion-button
-                  type="button"
-                  fill="clear"
-                  color="medium"
-                  [attr.aria-expanded]="isOpen(a.Input)"
-                  (click)="toggleCard(a.Input)"
-                >
-                  <ion-icon
-                    slot="start"
-                    [name]="isOpen(a.Input) ? 'chevron-up-outline' : 'chevron-down-outline'"
-                    aria-hidden="true"
-                  ></ion-icon>
-                  {{ (isOpen(a.Input) ? "card.hide_details" : "card.show_details") | translate }}
-                </ion-button>
+              <ng-container *ngTemplateOutlet="cardToggle; context: { $implicit: a.Input }" />
             </div>
           </div>
           @if (isOpen(a.Input)) {
@@ -719,35 +400,7 @@
                   </span>
                 }
                 @if (analysisFor(r.Input); as a) {
-                  @if (!a.Error && a.Passes.length) {
-                    @if (passCounts(a); as n) {
-                      @if (n.confirmed) {
-                        <span [attr.title]="'analyze.passes_tip' | translate" class="sc-pill sc-pill-bad">
-                        <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon>
-                        {{ "analyze.passes_n" | translate: { count: n.confirmed } }}
-                      </span>
-                      }
-                      @if (n.possible) {
-                        <span [attr.title]="'analyze.passes_possible_tip' | translate" class="sc-pill">{{ "analyze.passes_possible_n" | translate: { count: n.possible } }}</span>
-                      }
-                    }
-                  }
-                  @if (!a.Error && a.Noise?.length) {
-                    @if (noiseCounts(a); as m) {
-                      @if (m.swells) {
-                        <span [attr.title]="'analyze.noise_tip' | translate" class="sc-pill sc-pill-bad">
-                          <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon>
-                          {{ "analyze.noise_n" | translate: { count: m.swells } }}
-                        </span>
-                      }
-                      @if (m.rumbles) {
-                        <span [attr.title]="'analyze.rumble_tip' | translate" class="sc-pill">{{ "analyze.rumble_n" | translate: { count: m.rumbles } }}</span>
-                      }
-                    }
-                  }
-                  @if (!a.Error && a.Aircraft?.length) {
-                    <span [attr.title]="'analyze.aircraft_tip' | translate" class="sc-pill">{{ "analyze.aircraft_n" | translate: { count: a.Aircraft.length } }}</span>
-                  }
+                  <ng-container *ngTemplateOutlet="analysisPills; context: { $implicit: a }" />
                 }
                 @if (successKind() === "doppler" || successKind() === "both") {
                   <span class="sc-pill sc-pill-ok">
@@ -820,20 +473,7 @@
                   {{ "scrub.open_file" | translate }}
                 </ion-button>
               }
-              <ion-button
-                  type="button"
-                  fill="clear"
-                  color="medium"
-                  [attr.aria-expanded]="isOpen(r.Input)"
-                  (click)="toggleCard(r.Input)"
-                >
-                  <ion-icon
-                    slot="start"
-                    [name]="isOpen(r.Input) ? 'chevron-up-outline' : 'chevron-down-outline'"
-                    aria-hidden="true"
-                  ></ion-icon>
-                  {{ (isOpen(r.Input) ? "card.hide_details" : "card.show_details") | translate }}
-                </ion-button>
+              <ng-container *ngTemplateOutlet="cardToggle; context: { $implicit: r.Input }" />
             </div>
           </div>
           @if (isOpen(r.Input)) {
@@ -915,21 +555,9 @@
             }
           }
           @if (comparisonFor(r.Input); as c) {
-            <section class="an-merged" aria-label="{{ 'analyze.section.title' | translate }}">
-              <h3 class="sc-group-title an-merged-title">
-                <ion-icon name="analytics-outline" aria-hidden="true"></ion-icon>
-                {{ "analyze.section.title" | translate }}
-              </h3>
-              <ng-container *ngTemplateOutlet="compareBody; context: { $implicit: c }" />
-            </section>
+            <ng-container *ngTemplateOutlet="mergedAnalysis; context: { $implicit: c, body: compareBody }" />
           } @else if (analysisFor(r.Input); as a) {
-            <section class="an-merged" aria-label="{{ 'analyze.section.title' | translate }}">
-              <h3 class="sc-group-title an-merged-title">
-                <ion-icon name="analytics-outline" aria-hidden="true"></ion-icon>
-                {{ "analyze.section.title" | translate }}
-              </h3>
-              <ng-container *ngTemplateOutlet="analysisBody; context: { $implicit: a }" />
-            </section>
+            <ng-container *ngTemplateOutlet="mergedAnalysis; context: { $implicit: a, body: analysisBody }" />
           }
           }
         </article>
@@ -980,43 +608,9 @@
               <app-audio-charts class="an-charts" [analysis]="a" />
 
               <section class="sc-group">
-                <div class="an-section-head">
-                  <h3 class="sc-group-title">
-                    {{ "analyze.section.noise" | translate }}
-                    <ion-button
-                      type="button"
-                      fill="clear"
-                      color="medium"
-                      class="an-info-btn"
-                      [id]="infoTriggerId(a.Input, 'noise')"
-                      [attr.aria-label]="'analyze.section.help_label' | translate: { section: ('analyze.section.noise' | translate) }"
-                    >
-                      <ion-icon slot="icon-only" name="information-circle-outline" aria-hidden="true"></ion-icon>
-                    </ion-button>
-                  </h3>
-                  <div class="an-section-meta">
-                    @if (a.Noise?.length) {
-                      <span class="an-section-count">{{ "analyze.section.count" | translate: { count: a.Noise?.length } }}</span>
-                      <ion-button
-                        type="button"
-                        fill="clear"
-                        [color]="isSectionOpen(a.Input, 'noise') ? 'danger' : 'medium'"
-                        (click)="toggleSection(a.Input, 'noise')"
-                      >
-                        {{ (isSectionOpen(a.Input, 'noise') ? "card.hide_details" : "card.show_details") | translate }}
-                      </ion-button>
-                    } @else {
-                      <span class="an-section-empty">{{ "analyze.none_found" | translate }}</span>
-                    }
-                  </div>
-                </div>
-                <ion-popover [trigger]="infoTriggerId(a.Input, 'noise')" triggerAction="click" side="bottom" alignment="start">
-                  <ng-template>
-                    <div class="an-popover">
-                      <p>{{ "analyze.section.noise_help" | translate }}</p>
-                    </div>
-                  </ng-template>
-                </ion-popover>
+                <ng-container
+                  *ngTemplateOutlet="sectionHead; context: { $implicit: a, id: 'noise', count: a.Noise?.length, empty: 'analyze.none_found' }"
+                />
                 @if (a.Noise?.length && isSectionOpen(a.Input, 'noise')) {
                   <ul class="an-list">
                     @for (e of a.Noise; track e.PeakSec) {
@@ -1032,43 +626,9 @@
               </section>
 
               <section class="sc-group">
-                <div class="an-section-head">
-                  <h3 class="sc-group-title">
-                    {{ "analyze.section.aircraft" | translate }}
-                    <ion-button
-                      type="button"
-                      fill="clear"
-                      color="medium"
-                      class="an-info-btn"
-                      [id]="infoTriggerId(a.Input, 'aircraft')"
-                      [attr.aria-label]="'analyze.section.help_label' | translate: { section: ('analyze.section.aircraft' | translate) }"
-                    >
-                      <ion-icon slot="icon-only" name="information-circle-outline" aria-hidden="true"></ion-icon>
-                    </ion-button>
-                  </h3>
-                  <div class="an-section-meta">
-                    @if (a.Aircraft?.length) {
-                      <span class="an-section-count">{{ "analyze.section.count" | translate: { count: a.Aircraft?.length } }}</span>
-                      <ion-button
-                        type="button"
-                        fill="clear"
-                        [color]="isSectionOpen(a.Input, 'aircraft') ? 'danger' : 'medium'"
-                        (click)="toggleSection(a.Input, 'aircraft')"
-                      >
-                        {{ (isSectionOpen(a.Input, 'aircraft') ? "card.hide_details" : "card.show_details") | translate }}
-                      </ion-button>
-                    } @else {
-                      <span class="an-section-empty">{{ "analyze.none_found" | translate }}</span>
-                    }
-                  </div>
-                </div>
-                <ion-popover [trigger]="infoTriggerId(a.Input, 'aircraft')" triggerAction="click" side="bottom" alignment="start">
-                  <ng-template>
-                    <div class="an-popover">
-                      <p>{{ "analyze.section.aircraft_help" | translate }}</p>
-                    </div>
-                  </ng-template>
-                </ion-popover>
+                <ng-container
+                  *ngTemplateOutlet="sectionHead; context: { $implicit: a, id: 'aircraft', count: a.Aircraft?.length, empty: 'analyze.none_found' }"
+                />
                 @if (a.Aircraft?.length && isSectionOpen(a.Input, 'aircraft')) {
                   <ul class="an-list">
                     @for (s of a.Aircraft; track s.PeakSec) {
@@ -1084,43 +644,9 @@
               </section>
 
               <section class="sc-group">
-                <div class="an-section-head">
-                  <h3 class="sc-group-title">
-                    {{ "analyze.section.passes" | translate }}
-                    <ion-button
-                      type="button"
-                      fill="clear"
-                      color="medium"
-                      class="an-info-btn"
-                      [id]="infoTriggerId(a.Input, 'passes')"
-                      [attr.aria-label]="'analyze.section.help_label' | translate: { section: ('analyze.section.passes' | translate) }"
-                    >
-                      <ion-icon slot="icon-only" name="information-circle-outline" aria-hidden="true"></ion-icon>
-                    </ion-button>
-                  </h3>
-                  <div class="an-section-meta">
-                    @if (a.Passes.length) {
-                      <span class="an-section-count">{{ "analyze.section.count" | translate: { count: a.Passes.length } }}</span>
-                      <ion-button
-                        type="button"
-                        fill="clear"
-                        [color]="isSectionOpen(a.Input, 'passes') ? 'danger' : 'medium'"
-                        (click)="toggleSection(a.Input, 'passes')"
-                      >
-                        {{ (isSectionOpen(a.Input, 'passes') ? "card.hide_details" : "card.show_details") | translate }}
-                      </ion-button>
-                    } @else {
-                      <span class="an-section-empty">{{ "analyze.none_found" | translate }}</span>
-                    }
-                  </div>
-                </div>
-                <ion-popover [trigger]="infoTriggerId(a.Input, 'passes')" triggerAction="click" side="bottom" alignment="start">
-                  <ng-template>
-                    <div class="an-popover">
-                      <p>{{ "analyze.section.passes_help" | translate }}</p>
-                    </div>
-                  </ng-template>
-                </ion-popover>
+                <ng-container
+                  *ngTemplateOutlet="sectionHead; context: { $implicit: a, id: 'passes', count: a.Passes.length, empty: 'analyze.none_found' }"
+                />
                 @if (a.Passes.length && isSectionOpen(a.Input, 'passes')) {
                   <ul class="an-list">
                     @for (p of a.Passes; track p.ClosestSec) {
@@ -1140,43 +666,9 @@
               </section>
 
               <section class="sc-group">
-                <div class="an-section-head">
-                  <h3 class="sc-group-title">
-                    {{ "analyze.section.lines" | translate }}
-                    <ion-button
-                      type="button"
-                      fill="clear"
-                      color="medium"
-                      class="an-info-btn"
-                      [id]="infoTriggerId(a.Input, 'lines')"
-                      [attr.aria-label]="'analyze.section.help_label' | translate: { section: ('analyze.section.lines' | translate) }"
-                    >
-                      <ion-icon slot="icon-only" name="information-circle-outline" aria-hidden="true"></ion-icon>
-                    </ion-button>
-                  </h3>
-                  <div class="an-section-meta">
-                    @if (a.Lines.length) {
-                      <span class="an-section-count">{{ "analyze.section.count" | translate: { count: a.Lines.length } }}</span>
-                      <ion-button
-                        type="button"
-                        fill="clear"
-                        [color]="isSectionOpen(a.Input, 'lines') ? 'danger' : 'medium'"
-                        (click)="toggleSection(a.Input, 'lines')"
-                      >
-                        {{ (isSectionOpen(a.Input, 'lines') ? "card.hide_details" : "card.show_details") | translate }}
-                      </ion-button>
-                    } @else {
-                      <span class="an-section-empty">{{ "analyze.lines_none" | translate }}</span>
-                    }
-                  </div>
-                </div>
-                <ion-popover [trigger]="infoTriggerId(a.Input, 'lines')" triggerAction="click" side="bottom" alignment="start">
-                  <ng-template>
-                    <div class="an-popover">
-                      <p>{{ "analyze.section.lines_help" | translate }}</p>
-                    </div>
-                  </ng-template>
-                </ion-popover>
+                <ng-container
+                  *ngTemplateOutlet="sectionHead; context: { $implicit: a, id: 'lines', count: a.Lines.length, empty: 'analyze.lines_none' }"
+                />
                 @if (a.Lines.length && isSectionOpen(a.Input, 'lines')) {
                   <ul class="an-list">
                     @for (l of a.Lines; track l.Hz) {
@@ -1192,43 +684,9 @@
               </section>
 
               <section class="sc-group">
-                <div class="an-section-head">
-                  <h3 class="sc-group-title">
-                    {{ "analyze.section.mains" | translate }}
-                    <ion-button
-                      type="button"
-                      fill="clear"
-                      color="medium"
-                      class="an-info-btn"
-                      [id]="infoTriggerId(a.Input, 'mains')"
-                      [attr.aria-label]="'analyze.section.help_label' | translate: { section: ('analyze.section.mains' | translate) }"
-                    >
-                      <ion-icon slot="icon-only" name="information-circle-outline" aria-hidden="true"></ion-icon>
-                    </ion-button>
-                  </h3>
-                  <div class="an-section-meta">
-                    @if (a.MainsHz) {
-                      <span class="an-section-count">{{ "analyze.section.count" | translate: { count: 1 } }}</span>
-                      <ion-button
-                        type="button"
-                        fill="clear"
-                        [color]="isSectionOpen(a.Input, 'mains') ? 'danger' : 'medium'"
-                        (click)="toggleSection(a.Input, 'mains')"
-                      >
-                        {{ (isSectionOpen(a.Input, 'mains') ? "card.hide_details" : "card.show_details") | translate }}
-                      </ion-button>
-                    } @else {
-                      <span class="an-section-empty">{{ "analyze.mains_none" | translate }}</span>
-                    }
-                  </div>
-                </div>
-                <ion-popover [trigger]="infoTriggerId(a.Input, 'mains')" triggerAction="click" side="bottom" alignment="start">
-                  <ng-template>
-                    <div class="an-popover">
-                      <p>{{ "analyze.section.mains_help" | translate }}</p>
-                    </div>
-                  </ng-template>
-                </ion-popover>
+                <ng-container
+                  *ngTemplateOutlet="sectionHead; context: { $implicit: a, id: 'mains', count: a.MainsHz ? 1 : 0, empty: 'analyze.mains_none' }"
+                />
                 @if (a.MainsHz && isSectionOpen(a.Input, 'mains')) {
                   <div class="an-finding an-finding-solo">
                     <span class="an-finding-hz">{{ a.MainsHz }} Hz</span>
@@ -1240,39 +698,9 @@
               </section>
 
               <section class="sc-group">
-                <div class="an-section-head">
-                  <h3 class="sc-group-title">
-                    {{ "analyze.section.bands" | translate }}
-                    <ion-button
-                      type="button"
-                      fill="clear"
-                      color="medium"
-                      class="an-info-btn"
-                      [id]="infoTriggerId(a.Input, 'bands')"
-                      [attr.aria-label]="'analyze.section.help_label' | translate: { section: ('analyze.section.bands' | translate) }"
-                    >
-                      <ion-icon slot="icon-only" name="information-circle-outline" aria-hidden="true"></ion-icon>
-                    </ion-button>
-                  </h3>
-                  <div class="an-section-meta">
-                    <span class="an-section-count">{{ "analyze.section.count" | translate: { count: 3 } }}</span>
-                    <ion-button
-                      type="button"
-                      fill="clear"
-                      [color]="isSectionOpen(a.Input, 'bands') ? 'danger' : 'medium'"
-                      (click)="toggleSection(a.Input, 'bands')"
-                    >
-                      {{ (isSectionOpen(a.Input, 'bands') ? "card.hide_details" : "card.show_details") | translate }}
-                    </ion-button>
-                  </div>
-                </div>
-                <ion-popover [trigger]="infoTriggerId(a.Input, 'bands')" triggerAction="click" side="bottom" alignment="start">
-                  <ng-template>
-                    <div class="an-popover">
-                      <p>{{ "analyze.section.bands_help" | translate }}</p>
-                    </div>
-                  </ng-template>
-                </ion-popover>
+                <ng-container
+                  *ngTemplateOutlet="sectionHead; context: { $implicit: a, id: 'bands', count: 3, empty: '' }"
+                />
                 @if (isSectionOpen(a.Input, 'bands')) {
                   <dl class="sc-rows an-bands">
                     <dt>{{ "analyze.band.below40" | translate }}</dt>
@@ -1295,8 +723,149 @@
           }
       </ng-template>
 
+      <ng-template #mergedAnalysis let-x let-body="body">
+        <section class="an-merged" aria-label="{{ 'analyze.section.title' | translate }}">
+          <h3 class="sc-group-title an-merged-title">
+            <ion-icon name="analytics-outline" aria-hidden="true"></ion-icon>
+            {{ "analyze.section.title" | translate }}
+          </h3>
+          <ng-container *ngTemplateOutlet="body; context: { $implicit: x }" />
+        </section>
+      </ng-template>
+
+      <ng-template #cardToggle let-key>
+        <ion-button type="button" fill="clear" color="medium" [attr.aria-expanded]="isOpen(key)" (click)="toggleCard(key)">
+          <ion-icon slot="start" [name]="isOpen(key) ? 'chevron-up-outline' : 'chevron-down-outline'" aria-hidden="true"></ion-icon>
+          {{ (isOpen(key) ? "card.hide_details" : "card.show_details") | translate }}
+        </ion-button>
+      </ng-template>
+
+      <ng-template #analysisPills let-a>
+        @if (!a.Error) {
+          @if (passCounts(a); as n) {
+            @if (n.confirmed) {
+              <span [attr.title]="'analyze.passes_tip' | translate" class="sc-pill sc-pill-bad">
+                <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon>
+                {{ "analyze.passes_n" | translate: { count: n.confirmed } }}
+              </span>
+            }
+            @if (n.possible) {
+              <span [attr.title]="'analyze.passes_possible_tip' | translate" class="sc-pill">{{ "analyze.passes_possible_n" | translate: { count: n.possible } }}</span>
+            }
+          }
+          @if (noiseCounts(a); as m) {
+            @if (m.swells) {
+              <span [attr.title]="'analyze.noise_tip' | translate" class="sc-pill sc-pill-bad">
+                <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon>
+                {{ "analyze.noise_n" | translate: { count: m.swells } }}
+              </span>
+            }
+            @if (m.rumbles) {
+              <span [attr.title]="'analyze.rumble_tip' | translate" class="sc-pill">{{ "analyze.rumble_n" | translate: { count: m.rumbles } }}</span>
+            }
+          }
+          @if (a.Aircraft?.length) {
+            <span [attr.title]="'analyze.aircraft_tip' | translate" class="sc-pill">{{ "analyze.aircraft_n" | translate: { count: a.Aircraft.length } }}</span>
+          }
+        }
+      </ng-template>
+
+      <ng-template #sectionHead let-a let-id="id" let-count="count" let-empty="empty">
+        <div class="an-section-head">
+          <h3 class="sc-group-title">
+            {{ "analyze.section." + id | translate }}
+            <ion-button
+              type="button"
+              fill="clear"
+              color="medium"
+              class="an-info-btn"
+              [id]="infoTriggerId(a.Input, id)"
+              [attr.aria-label]="'analyze.section.help_label' | translate: { section: ('analyze.section.' + id | translate) }"
+            >
+              <ion-icon slot="icon-only" name="information-circle-outline" aria-hidden="true"></ion-icon>
+            </ion-button>
+          </h3>
+          <div class="an-section-meta">
+            @if (count) {
+              <span class="an-section-count">{{ "analyze.section.count" | translate: { count } }}</span>
+              <ion-button
+                type="button"
+                fill="clear"
+                [color]="isSectionOpen(a.Input, id) ? 'danger' : 'medium'"
+                (click)="toggleSection(a.Input, id)"
+              >
+                {{ (isSectionOpen(a.Input, id) ? "card.hide_details" : "card.show_details") | translate }}
+              </ion-button>
+            } @else {
+              <span class="an-section-empty">{{ empty | translate }}</span>
+            }
+          </div>
+        </div>
+        <ion-popover [trigger]="infoTriggerId(a.Input, id)" triggerAction="click" side="bottom" alignment="start">
+          <ng-template>
+            <div class="an-popover">
+              <p>{{ "analyze.section." + id + "_help" | translate }}</p>
+            </div>
+          </ng-template>
+        </ion-popover>
+      </ng-template>
     </section>
   }
+
+  <ng-template #progressBlock>
+    @if (progress()) {
+      <div class="sc-progress" role="status" aria-live="polite">
+        <ion-progress-bar
+          type="determinate"
+          [value]="progressPercent() / 100"
+          [attr.aria-valuenow]="progressPercent()"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          [attr.aria-label]="progress()"
+        ></ion-progress-bar>
+        <p class="status busy status-center">{{ progress() }}</p>
+        @if (busy()) {
+          <ion-button type="button" fill="clear" color="danger" class="sc-progress-cancel" (click)="cancel()">
+            <ion-icon slot="start" name="close-outline" aria-hidden="true"></ion-icon>
+            {{ "process.cancel" | translate }}
+          </ion-button>
+        }
+      </div>
+    }
+  </ng-template>
+
+  <ng-template #radioOption let-sel let-value="value" let-key="key" let-icon="icon">
+    <button
+      type="button"
+      class="mode-option"
+      role="radio"
+      [attr.aria-checked]="sel() === value"
+      [class.active]="sel() === value"
+      [disabled]="busy()"
+      (click)="sel.set(value)"
+    >
+      <span class="mode-mark" aria-hidden="true"></span>
+      <span class="mode-copy">
+        <span class="choice-title">
+          @if (icon) {
+            <ion-icon [name]="icon" aria-hidden="true"></ion-icon>
+          }
+          {{ key + "." + value | translate }}
+        </span>
+        <span class="choice-help">{{ key + "." + value + "_help" | translate }}</span>
+      </span>
+    </button>
+  </ng-template>
+
+  <ng-template #switchOption let-sel let-key="key">
+    <button type="button" class="sc-switch" role="switch" [attr.aria-checked]="sel()" [disabled]="busy()" (click)="sel.set(!sel())">
+      <span class="sc-track" aria-hidden="true"></span>
+      <span class="mode-copy">
+        <span class="choice-title">{{ key | translate }}</span>
+        <span class="choice-help">{{ key + "_help" | translate }}</span>
+      </span>
+    </button>
+  </ng-template>
 
   <ion-modal
     class="history-sheet"
@@ -1368,29 +937,13 @@
                             ) | translate: { count: entry.Items }
                           }}
                         </span>
-                        @if (entry.Location) {
-                          <span class="sc-chip sc-chip-location">
-                            <span class="sc-dot" aria-hidden="true"></span>
-                            {{ "scrub.category.location" | translate }} {{ entry.Location }}
-                          </span>
-                        }
-                        @if (entry.Device) {
-                          <span class="sc-chip">
-                            <span class="sc-dot" aria-hidden="true"></span>
-                            {{ "scrub.category.device" | translate }} {{ entry.Device }}
-                          </span>
-                        }
-                        @if (entry.Time) {
-                          <span class="sc-chip">
-                            <span class="sc-dot" aria-hidden="true"></span>
-                            {{ "scrub.category.time" | translate }} {{ entry.Time }}
-                          </span>
-                        }
-                        @if (entry.Other) {
-                          <span class="sc-chip">
-                            <span class="sc-dot" aria-hidden="true"></span>
-                            {{ "scrub.category.other" | translate }} {{ entry.Other }}
-                          </span>
+                        @for (c of historyCategories; track c) {
+                          @if (entry[c]) {
+                            <span class="sc-chip" [class.sc-chip-location]="c === 'Location'">
+                              <span class="sc-dot" aria-hidden="true"></span>
+                              {{ "scrub.category." + c.toLowerCase() | translate }} {{ entry[c] }}
+                            </span>
+                          }
                         }
                       </div>
                     }

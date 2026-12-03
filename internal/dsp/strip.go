@@ -115,8 +115,7 @@ func Strip(in PCM, opt StripOptions) (PCM, error) {
 	// otherwise move. Every channel follows the same path.
 	var wobble *wobblePath
 	if opt.Wobble {
-		w := newWobblePath(master.sub(), opt.WobblePercent)
-		wobble = &w
+		wobble = newWobblePath(master.sub(), opt.WobblePercent)
 	}
 	for c := 0; c < chans; c++ {
 		if opt.Downmix {
@@ -191,13 +190,8 @@ func Strip(in PCM, opt StripOptions) (PCM, error) {
 	}
 	if opt.Decoy {
 		ch := channel(out, 0)
-		floor := decoyFloor{bedLevels(ch, fftSize, hop, loBin, hiBin, 0.5), loBin, fftSize, rate}
-		decoy := decoys(decoyRNG, len(ch), rate, opt.LowHz, opt.HighHz, floor, removedLike(rounds))
-		for c := range chans {
-			for i, d := range decoy {
-				out.Samples[i*in.Channels+c] += d
-			}
-		}
+		floor := decoyFloor{quantileLevels(ch, fftSize, hop, loBin, hiBin, 0.5), loBin, fftSize, rate}
+		addAll(out, decoys(decoyRNG, len(ch), rate, opt.LowHz, opt.HighHz, floor, removedLike(rounds)))
 	}
 	if opt.Downmix {
 		copyFirstChannel(out)

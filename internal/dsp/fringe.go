@@ -4,7 +4,6 @@ import (
 	"math"
 	"math/cmplx"
 	"slices"
-	"sort"
 )
 
 // Ground-reflection fringes.
@@ -113,7 +112,8 @@ func analyzeFringes(s []float64, rate int, loHz, hiHz float64) *fringeAnalysis {
 			row[q] = cmplx.Abs(acc)
 		}
 		zs := make([]float32, nq)
-		med, mad := medianMAD(row)
+		med, mad := medianSpread(row)
+		mad += 1e-12
 		for q, v := range row {
 			zs[q] = float32((v - med) / mad)
 		}
@@ -135,17 +135,6 @@ func analyzeFringes(s []float64, rate int, loHz, hiHz float64) *fringeAnalysis {
 		}
 	}
 	return a
-}
-
-func medianMAD(v []float64) (float64, float64) {
-	c := slices.Clone(v)
-	sort.Float64s(c)
-	med := c[len(c)/2]
-	for i, x := range v {
-		c[i] = math.Abs(x - med)
-	}
-	sort.Float64s(c)
-	return med, 1.4826*c[len(c)/2] + 1e-12
 }
 
 // score is the mean z along the curve (best of +-0.1 ms), over frames within
@@ -448,8 +437,8 @@ func edgeLevels(s []float64, n, hop, room, rlo int, binHz float64) edgeBands {
 		}
 		e.below[f], e.above[f] = lo, hi
 	})
-	mb, _ := medianMAD(e.below)
-	ma, _ := medianMAD(e.above)
+	mb, _ := medianSpread(e.below)
+	ma, _ := medianSpread(e.above)
 	if mb <= 0 || ma <= 0 {
 		return edgeBands{}
 	}

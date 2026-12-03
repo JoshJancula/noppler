@@ -34,7 +34,6 @@ const (
 	ClassCar          = 301
 	ClassCarPassing   = 308
 	ClassTraffic      = 321
-	ClassTrain        = 323
 	ClassAircraft     = 329
 	ClassAircraftEng  = 330
 	ClassJetEngine    = 331

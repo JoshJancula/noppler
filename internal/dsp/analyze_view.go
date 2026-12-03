@@ -52,7 +52,7 @@ type viewBuilder struct {
 	counts []int
 }
 
-func newViewBuilder(rate, fftSize, hop, frames int, loHz, hiHz float64) *viewBuilder {
+func newViewBuilder(rate, fftSize, frames int, loHz, hiHz float64) *viewBuilder {
 	binHz := float64(rate) / float64(fftSize)
 	v := &viewBuilder{lo: loHz, hi: hiHz, perCol: max(1, (frames+viewMaxCols-1)/viewMaxCols)}
 	v.edges = make([]int, viewRows+1)

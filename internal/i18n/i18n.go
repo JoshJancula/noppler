@@ -4,9 +4,6 @@ package i18n
 import (
 	_ "embed"
 	"encoding/json"
-	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 )
@@ -63,19 +60,4 @@ func T(lang, key string, vars map[string]string) string {
 		s = strings.ReplaceAll(s, "{{"+k+"}}", v)
 	}
 	return s
-}
-
-// SyncDir copies embedded/canonical locale files into destDir (for Angular assets).
-func SyncDir(destDir string) error {
-	if err := os.MkdirAll(destDir, 0o755); err != nil {
-		return err
-	}
-	return os.WriteFile(filepath.Join(destDir, "en.json"), enJSON, 0o644)
-}
-
-// MustSync is SyncDir or panic — used only from tiny CLI helpers in tests.
-func MustSync(destDir string) {
-	if err := SyncDir(destDir); err != nil {
-		panic(fmt.Sprintf("i18n sync: %v", err))
-	}
 }

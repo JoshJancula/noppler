@@ -2,6 +2,7 @@ package dsp
 
 import (
 	"math"
+	"slices"
 	"sort"
 )
 
@@ -123,11 +124,7 @@ func voiceSpans(src []float64, rate int) []timeSpan {
 		}
 		lev[f] = 10 * math.Log10(v+1e-18)
 	}
-	median := func(a, b int) float64 {
-		s := append([]float64(nil), lev[a:b]...)
-		sort.Float64s(s)
-		return s[len(s)/2]
-	}
+	level := func(a, b int) float64 { return median(slices.Clone(lev[a:b])) }
 	dips := func(a, b syl) bool {
 		if b.from <= a.to {
 			return false
@@ -136,7 +133,7 @@ func voiceSpans(src []float64, rate int) []timeSpan {
 		for f := a.to; f < b.from; f++ {
 			low = math.Min(low, lev[f])
 		}
-		return math.Min(median(a.from, a.to), median(b.from, b.to))-low >= voiceDipDB
+		return math.Min(level(a.from, a.to), level(b.from, b.to))-low >= voiceDipDB
 	}
 	var syls []syl
 	for i := 0; i < n; {

@@ -16,8 +16,8 @@ func analyzeCommand() *cobra.Command {
 	var image string
 	cmd := &cobra.Command{
 		Use:   "analyze FILE...",
-		Short: "Report the audio location cues noppler's detectors find in a file",
-		Long: "analyze extracts a file's audio and reports what noppler's own detectors find:\n" +
+		Short: "Report the audio location cues Noppler's detectors find in a file",
+		Long: "analyze extracts a file's audio and reports what Noppler's own detectors find:\n" +
 			"Doppler passes (a moving source whose pitch bends as it goes by), steady tones,\n" +
 			"mains hum, low-band energy and the difference between stereo channels. It\n" +
 			"changes nothing. Run it on an original and on its processed copy to compare.\n\n" +
@@ -58,13 +58,8 @@ func printAnalysis(w io.Writer, name string, a dsp.Analysis) {
 	if len(a.Passes) == 0 {
 		fmt.Fprintln(w, "  Doppler passes: none found (traffic that only rumbles or whooshes has no pitch to follow; see vehicle or aircraft noise)")
 	} else {
-		possible := 0
-		for _, p := range a.Passes {
-			if p.Possible {
-				possible++
-			}
-		}
-		fmt.Fprintf(w, "  Doppler passes: %d found", len(a.Passes)-possible)
+		possible := len(a.Passes) - a.ConfirmedPasses()
+		fmt.Fprintf(w, "  Doppler passes: %d found", a.ConfirmedPasses())
 		if possible > 0 {
 			fmt.Fprintf(w, ", %d possible (not confirmed, not counted)", possible)
 		}
@@ -109,7 +104,7 @@ func printAnalysis(w io.Writer, name string, a dsp.Analysis) {
 		fmt.Fprintf(w, "  Stereo: channels differ (correlation %.2f, level difference %.1f dB, delay varies by %.0f us); two microphones can give a bearing\n",
 			s.Correlation, s.LevelDiffDB, s.LagSpreadUS)
 	}
-	fmt.Fprintln(w, "  These are noppler's own detectors. Finding nothing does not rule out other cues.")
+	fmt.Fprintln(w, "  These are Noppler's own detectors. Finding nothing does not rule out other cues.")
 }
 
 // printNoise lists engine-like noise that has no pitch to follow. Swells

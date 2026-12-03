@@ -335,33 +335,11 @@ export class AudioChartsComponent implements AfterViewInit, OnChanges, OnDestroy
 
   /** A close-up's level image at one pixel per cell, built once per data and theme. */
   private closeupHeat(d: PassDetail, p: Palette): HTMLCanvasElement {
-    const cached = this.closeupImages.get(d);
-    if (cached) {
-      return cached;
+    let img = this.closeupImages.get(d);
+    if (!img) {
+      img = levelImage(decodeLevels(d.Levels), d.Rows, d.Cols, p, 1.3);
+      this.closeupImages.set(d, img);
     }
-    const levels = decodeLevels(d.Levels);
-    const img = document.createElement("canvas");
-    img.width = d.Cols;
-    img.height = d.Rows;
-    const ctx = img.getContext("2d")!;
-    const data = ctx.createImageData(d.Cols, d.Rows);
-    const ramp: RGBA[] = [];
-    for (let i = 0; i < 256; i++) {
-      ramp.push(mix(p.surface, p.heat, Math.pow(i / 255, 1.3)));
-    }
-    for (let r = 0; r < d.Rows; r++) {
-      const y = d.Rows - 1 - r;
-      for (let c = 0; c < d.Cols; c++) {
-        const col = ramp[levels[r * d.Cols + c] ?? 0];
-        const o = (y * d.Cols + c) * 4;
-        data.data[o] = col[0];
-        data.data[o + 1] = col[1];
-        data.data[o + 2] = col[2];
-        data.data[o + 3] = 255;
-      }
-    }
-    ctx.putImageData(data, 0, 0);
-    this.closeupImages.set(d, img);
     return img;
   }
 
@@ -371,11 +349,7 @@ export class AudioChartsComponent implements AfterViewInit, OnChanges, OnDestroy
     if (!prep) {
       return;
     }
-    const { ctx, w, h } = prep;
-    const x0 = GUTTER_LEFT;
-    const y0 = GUTTER_TOP;
-    const pw = w - x0 - 4;
-    const ph = h - y0 - GUTTER_BOTTOM;
+    const { ctx, x0, y0, pw, ph } = prep;
     const span = d.ToSec - d.FromSec;
     const xOf = (t: number) => x0 + ((t - d.FromSec) / span) * pw;
     const yOf = (hz: number) => y0 + ph - ((hz - d.LoHz) / (d.HiHz - d.LoHz)) * ph;
@@ -412,17 +386,21 @@ export class AudioChartsComponent implements AfterViewInit, OnChanges, OnDestroy
     const now = this.now();
     if (now !== null && now >= d.FromSec && now <= d.ToSec) {
       const x = Math.round(xOf(now)) + 0.5;
-      ctx.strokeStyle = cssColor(p.fg);
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(x, y0);
-      ctx.lineTo(x, y0 + ph);
-      ctx.stroke();
+      this.playhead(ctx, p, x, y0, ph);
     }
   }
 
-  /** Sizes the canvas to its box at device resolution; returns the context. */
-  private prepare(canvas: HTMLCanvasElement): { ctx: CanvasRenderingContext2D; w: number; h: number } | null {
+  private playhead(ctx: CanvasRenderingContext2D, p: Palette, x: number, y0: number, ph: number): void {
+    ctx.strokeStyle = cssColor(p.fg);
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x, y0);
+    ctx.lineTo(x, y0 + ph);
+    ctx.stroke();
+  }
+
+  /** Sizes the canvas to its box at device resolution; returns the context and plot area. */
+  private prepare(canvas: HTMLCanvasElement): { ctx: CanvasRenderingContext2D; x0: number; y0: number; pw: number; ph: number } | null {
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
     if (!w || !h) {
@@ -439,39 +417,14 @@ export class AudioChartsComponent implements AfterViewInit, OnChanges, OnDestroy
     }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
-    return { ctx, w, h };
+    return { ctx, x0: GUTTER_LEFT, y0: GUTTER_TOP, pw: w - GUTTER_LEFT - 4, ph: h - GUTTER_TOP - GUTTER_BOTTOM };
   }
 
   /** The level image at one pixel per cell, built once per data and theme. */
   private heat(p: Palette): HTMLCanvasElement {
-    if (this.heatImage) {
-      return this.heatImage;
-    }
     const g = this.analysis.Spectrogram!;
-    const img = document.createElement("canvas");
-    img.width = g.Cols;
-    img.height = g.Rows;
-    const ctx = img.getContext("2d")!;
-    const data = ctx.createImageData(g.Cols, g.Rows);
-    // Quiet cells fall back towards the surface so loud ones stand out.
-    const ramp: RGBA[] = [];
-    for (let i = 0; i < 256; i++) {
-      ramp.push(mix(p.surface, p.heat, Math.pow(i / 255, 1.6)));
-    }
-    for (let r = 0; r < g.Rows; r++) {
-      const y = g.Rows - 1 - r; // row 0 is the lowest frequency, drawn at the bottom
-      for (let c = 0; c < g.Cols; c++) {
-        const col = ramp[this.levels[r * g.Cols + c] ?? 0];
-        const o = (y * g.Cols + c) * 4;
-        data.data[o] = col[0];
-        data.data[o + 1] = col[1];
-        data.data[o + 2] = col[2];
-        data.data[o + 3] = 255;
-      }
-    }
-    ctx.putImageData(data, 0, 0);
-    this.heatImage = img;
-    return img;
+    this.heatImage ??= levelImage(this.levels, g.Rows, g.Cols, p, 1.6);
+    return this.heatImage;
   }
 
   private drawGram(canvas: HTMLCanvasElement, p: Palette): void {
@@ -479,12 +432,8 @@ export class AudioChartsComponent implements AfterViewInit, OnChanges, OnDestroy
     if (!prep) {
       return;
     }
-    const { ctx, w, h } = prep;
+    const { ctx, x0, y0, pw, ph } = prep;
     const g = this.analysis.Spectrogram!;
-    const x0 = GUTTER_LEFT;
-    const y0 = GUTTER_TOP;
-    const pw = w - x0 - 4;
-    const ph = h - y0 - GUTTER_BOTTOM;
     const xOf = (t: number) => x0 + (t / g.Seconds) * pw;
     const yOf = (hz: number) => y0 + ph - logPos(hz, g.LoHz, g.HiHz) * ph;
 
@@ -563,12 +512,7 @@ export class AudioChartsComponent implements AfterViewInit, OnChanges, OnDestroy
     const now = this.now();
     if (now !== null && now <= g.Seconds) {
       const x = Math.round(xOf(now)) + 0.5;
-      ctx.strokeStyle = cssColor(p.fg);
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(x, y0);
-      ctx.lineTo(x, y0 + ph);
-      ctx.stroke();
+      this.playhead(ctx, p, x, y0, ph);
       const passing = (this.analysis.Passes ?? []).find(
         (pass) => now >= (pass.CurveFromSec ?? 0) && now <= (pass.CurveToSec ?? 0),
       );
@@ -600,13 +544,9 @@ export class AudioChartsComponent implements AfterViewInit, OnChanges, OnDestroy
     if (!prep) {
       return;
     }
-    const { ctx, w, h } = prep;
+    const { ctx, x0, y0, pw, ph } = prep;
     const s = this.analysis.Spectrum!;
     const db = s.DB ?? [];
-    const x0 = GUTTER_LEFT;
-    const y0 = GUTTER_TOP;
-    const pw = w - x0 - 4;
-    const ph = h - y0 - GUTTER_BOTTOM;
     const top = Math.ceil(Math.max(...db) / 10) * 10;
     const bottom = top - SPECTRUM_RANGE_DB;
     const xOf = (hz: number) => x0 + logPos(hz, s.LoHz, s.HiHz) * pw;
@@ -811,4 +751,33 @@ function distinct(lines: number[]): number[] {
     }
   }
   return out;
+}
+
+/**
+ * Paints levels at one pixel per cell, row 0 (the lowest frequency) at the
+ * bottom. Quiet cells fall back towards the surface so loud ones stand out.
+ */
+function levelImage(levels: Uint8Array, rows: number, cols: number, p: Palette, gamma: number): HTMLCanvasElement {
+  const img = document.createElement("canvas");
+  img.width = cols;
+  img.height = rows;
+  const ctx = img.getContext("2d")!;
+  const data = ctx.createImageData(cols, rows);
+  const ramp: RGBA[] = [];
+  for (let i = 0; i < 256; i++) {
+    ramp.push(mix(p.surface, p.heat, Math.pow(i / 255, gamma)));
+  }
+  for (let r = 0; r < rows; r++) {
+    const y = rows - 1 - r;
+    for (let c = 0; c < cols; c++) {
+      const col = ramp[levels[r * cols + c] ?? 0];
+      const o = (y * cols + c) * 4;
+      data.data[o] = col[0];
+      data.data[o + 1] = col[1];
+      data.data[o + 2] = col[2];
+      data.data[o + 3] = 255;
+    }
+  }
+  ctx.putImageData(data, 0, 0);
+  return img;
 }

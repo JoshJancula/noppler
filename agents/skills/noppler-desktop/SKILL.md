@@ -22,7 +22,7 @@ Binding notes: [reference.md](reference.md). UI rules: `noppler-ui`. Strings:
   `internal/pipeline` / `internal/dsp`.
 - Preserve strict CSP. Prefer quarantini-style asset middleware.
 - Open/save of media paths uses **native dialogs**, not silent frontend paths.
-- Expose diagnostics: `ExportLogs`, `RevealLogDir` (names may match Service API).
+- Expose diagnostics: `ExportLogs`, `ReadLogs` and the log policy calls.
 - Process failures must surface enough detail for the Angular error modal.
 
 ## Working method

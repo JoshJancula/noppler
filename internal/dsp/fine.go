@@ -67,10 +67,7 @@ const (
 
 // fineGeometry returns the fine pass window and hop for a sample rate.
 func fineGeometry(rate int) (int, int) {
-	n := nextPow2(int(fineWindowSec * float64(rate)))
-	if n < 2048 {
-		n = 2048
-	}
+	n := max(2048, nextPow2(int(fineWindowSec*float64(rate))))
 	return n, n / 4
 }
 
@@ -241,7 +238,7 @@ func segmentLines(avg []float64, present []int32, frames, lo, hi int, binHz floa
 	if len(strong) < familyMinLines {
 		return strong
 	}
-	f0, _, ok := familyFundamental(strong, binHz)
+	f0, ok := familyFundamental(strong, binHz)
 	if !ok {
 		return strong
 	}
@@ -342,7 +339,7 @@ func completeHarmonics(tm *tonalMap, fftSize, rate, lo, hi int, evidence func(f,
 		if len(bins) < familyMinLines {
 			continue
 		}
-		f0, _, ok := familyFundamental(bins, binHz)
+		f0, ok := familyFundamental(bins, binHz)
 		if !ok {
 			continue
 		}
@@ -368,11 +365,10 @@ func completeHarmonics(tm *tonalMap, fftSize, rate, lo, hi int, evidence func(f,
 }
 
 // familyFundamental finds the fundamental that the most lines are multiples
-// of, refined by least squares. It returns the highest matched harmonic
-// number too. A low fundamental matches many unrelated lines by chance, so
+// of, refined by least squares. A low fundamental matches many unrelated lines by chance, so
 // the match count must beat that chance by a margin.
-func familyFundamental(bins []int, binHz float64) (float64, int, bool) {
-	match := func(f0 float64) (n, top int, num, den float64) {
+func familyFundamental(bins []int, binHz float64) (float64, bool) {
+	match := func(f0 float64) (n int, num, den float64) {
 		for _, c := range bins {
 			fc := float64(c) * binHz
 			m := math.Round(fc / f0)
@@ -380,13 +376,12 @@ func familyFundamental(bins []int, binHz float64) (float64, int, bool) {
 				continue
 			}
 			n++
-			top = max(top, int(m))
 			num += fc * m
 			den += m * m
 		}
 		return
 	}
-	bestF0, bestTop, bestN := 0.0, 0, 0
+	bestF0, bestN := 0.0, 0
 	for _, b := range bins {
 		fb := float64(b) * binHz
 		for k := 1; k <= familyMaxK; k++ {
@@ -397,7 +392,7 @@ func familyFundamental(bins []int, binHz float64) (float64, int, bool) {
 			if f0 > familyMaxF0 {
 				continue
 			}
-			n, top, num, den := match(f0)
+			n, num, den := match(f0)
 			chance := float64(len(bins)) * 2 * familyTolBins * binHz / f0
 			if n < familyMinLines || float64(n) < chance+2 {
 				continue
@@ -405,11 +400,11 @@ func familyFundamental(bins []int, binHz float64) (float64, int, bool) {
 			// Prefer more matches, then the higher fundamental (a
 			// subharmonic of the true one matches the same lines).
 			if n > bestN || (n == bestN && f0 > bestF0) {
-				bestF0, bestTop, bestN = num/den, top, n
+				bestF0, bestN = num/den, n
 			}
 		}
 	}
-	return bestF0, bestTop, bestN > 0
+	return bestF0, bestN > 0
 }
 
 // mainsBins returns the fine bins of the mains comb (50 or 60 Hz, whichever

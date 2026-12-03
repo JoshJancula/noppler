@@ -4,11 +4,12 @@
 
 | Method | Role |
 |--------|------|
-| `SelectInput` / `SelectOutput` | Native dialogs |
-| `Process` / `Cancel` | Run/cancel pipeline |
-| `Doctor` | Docker/ffmpeg readiness |
-| `ExportLogs` / `RevealLogDir` | Diagnostics |
+| `SelectFiles` / `AddFiles` / `SelectFileOutput` | Native dialogs |
+| `Run` / `Cancel` | Run/cancel inspect, scrub, anti-doppler, analyze |
+| `ExportLogs` / `ReadLogs` | Diagnostics |
 | `GetVersion` | Build version |
+
+Bind only what `web/src/app/models/bridge.ts` declares and the UI calls.
 
 ## Events
 

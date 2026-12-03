@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"fmt"
+	"slices"
 )
 
 // heifBrands are ftyp brands for still-image HEIF/AVIF files. Video brands
@@ -21,10 +22,7 @@ func isHEIF(head []byte) bool {
 	if heifBrands[string(head[8:12])] {
 		return true
 	}
-	size := int(binary.BigEndian.Uint32(head[0:4]))
-	if size > len(head) {
-		size = len(head)
-	}
+	size := min(int(binary.BigEndian.Uint32(head[0:4])), len(head))
 	for i := 16; i+4 <= size; i += 4 {
 		if b := string(head[i : i+4]); b == "heic" || b == "avif" || b == "mif1" {
 			return true
@@ -84,16 +82,11 @@ func stripHEIF(in []byte) ([]byte, []Finding, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	var meta *isoBox
-	for i := range top {
-		if top[i].typ == "meta" {
-			meta = &top[i]
-			break
-		}
-	}
-	if meta == nil {
+	i := slices.IndexFunc(top, func(b isoBox) bool { return b.typ == "meta" })
+	if i < 0 {
 		return nil, nil, fmt.Errorf("scrub: HEIF has no meta box")
 	}
+	meta := &top[i]
 	children, err := readBoxes(in, meta.body+4, meta.end)
 	if err != nil {
 		return nil, nil, err
@@ -154,9 +147,7 @@ func stripHEIF(in []byte) ([]byte, []Finding, error) {
 		}
 		fill := make([]byte, len(payload))
 		if isXMP {
-			for i := range fill {
-				fill[i] = ' '
-			}
+			fill = bytes.Repeat([]byte{' '}, len(payload))
 		}
 		if len(repl) <= len(fill) {
 			copy(fill, repl)
@@ -248,20 +239,17 @@ func parseILOC(b []byte, idatStart int) (map[uint32][]extent, error) {
 	if ver == 1 || ver == 2 {
 		idxSize = int(sz2 & 0xF)
 	}
-	var count uint32
-	if ver < 2 {
-		count = uint32(r.u16())
-	} else {
-		count = r.u32()
+	// Item counts and IDs widen from 16 to 32 bits in version 2.
+	wide := func() uint32 {
+		if ver < 2 {
+			return uint32(r.u16())
+		}
+		return r.u32()
 	}
+	count := wide()
 	out := map[uint32][]extent{}
 	for i := uint32(0); i < count && r.err == nil; i++ {
-		var id uint32
-		if ver < 2 {
-			id = uint32(r.u16())
-		} else {
-			id = r.u32()
-		}
+		id := wide()
 		method := 0
 		if ver == 1 || ver == 2 {
 			method = int(r.u16() & 0xF)

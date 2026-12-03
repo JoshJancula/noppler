@@ -14,11 +14,10 @@ import (
 )
 
 type fakeDialogs struct {
-	open, save, logs string
-	scrubFiles       []string
+	save, logs string
+	scrubFiles []string
 }
 
-func (f fakeDialogs) OpenMedia(context.Context) (string, error) { return f.open, nil }
 func (f fakeDialogs) OpenScrubFiles(context.Context) ([]string, error) {
 	return f.scrubFiles, nil
 }
@@ -39,32 +38,14 @@ func (f *fakeEvents) Progress(p pipeline.Progress) {
 }
 func (f *fakeEvents) LogsUpdated(string) { f.logs++ }
 
-func TestSelectAndDoctor(t *testing.T) {
+func TestServiceInfo(t *testing.T) {
 	t.Setenv("NOPPLER_STATE_DIR", t.TempDir())
-	in := filepath.Join(t.TempDir(), "in.wav")
-	s := New(t.TempDir(), Dependencies{
-		Dialogs: fakeDialogs{open: in, save: filepath.Join(t.TempDir(), "out.wav")},
-		Events:  &fakeEvents{},
-		Version: "test",
-		Getenv:  os.Getenv,
-		History: history.New(filepath.Join(t.TempDir(), "history.json")),
-	})
-	got, err := s.SelectInput()
-	if err != nil || got != in {
-		t.Fatalf("%q %v", got, err)
-	}
+	s := newTestService(t, Dependencies{Events: &fakeEvents{}, Version: "test"})
 	if s.GetVersion() != "test" {
 		t.Fatal(s.GetVersion())
 	}
 	if s.Platform() == "" {
 		t.Fatal("platform")
-	}
-	r, err := s.Doctor()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if r.LogDir == "" {
-		t.Fatal("log dir")
 	}
 	list, err := s.ListHistory()
 	if err != nil || len(list) != 0 {
@@ -87,23 +68,18 @@ func TestScrubInspectAndClean(t *testing.T) {
 	png = append(png, chunk("IHDR", make([]byte, 13))...)
 	png = append(png, chunk("tEXt", []byte("GPS\x00fixture"))...)
 	png = append(png, chunk("IEND", nil)...)
-	if err := os.WriteFile(good, png, 0o640); err != nil {
-		t.Fatal(err)
-	}
+	writeFile(t, good, png)
 	ev := &fakeEvents{}
-	s := New(t.TempDir(), Dependencies{
-		Dialogs: fakeDialogs{scrubFiles: []string{good, bad}},
-		Events:  ev,
-		Getenv:  os.Getenv,
-		History: history.New(filepath.Join(t.TempDir(), "history.json")),
-	})
-	if _, err := s.Scrub(true, false); err == nil {
+	s := newTestService(t, Dependencies{Dialogs: fakeDialogs{scrubFiles: []string{good, bad}}, Events: ev})
+	inspect := RunRequest{Inspect: true, KeepOrientation: true}
+	if _, err := s.Run(inspect); err == nil {
 		t.Fatal("expected error before files are chosen")
 	}
-	if _, err := s.SelectScrubInputs(); err != nil {
+	if _, err := s.SelectFiles(); err != nil {
 		t.Fatal(err)
 	}
-	res, err := s.Scrub(true, false)
+	out, err := s.Run(inspect)
+	res := out.ScrubResults
 	if err != nil || len(res) != 2 {
 		t.Fatalf("%v %+v", err, res)
 	}
@@ -116,7 +92,8 @@ func TestScrubInspectAndClean(t *testing.T) {
 	if entries, _ := os.ReadDir(dir); len(entries) != 1 {
 		t.Fatalf("inspect wrote files: %v", entries)
 	}
-	res, err = s.Scrub(false, false)
+	out, err = s.Run(RunRequest{Scrub: true, KeepOrientation: true})
+	res = out.ScrubResults
 	if err != nil || !res[0].Verified || res[0].Output != filepath.Join(dir, "p_clean.png") {
 		t.Fatalf("%v %+v", err, res)
 	}
@@ -127,19 +104,9 @@ func TestScrubInspectAndClean(t *testing.T) {
 
 func TestRunValidation(t *testing.T) {
 	dir := t.TempDir()
-	img := filepath.Join(dir, "p.png")
-	if err := os.WriteFile(img, []byte("\x89PNG\r\n\x1a\n"), 0o640); err != nil {
-		t.Fatal(err)
-	}
-	wav := filepath.Join(dir, "a.wav")
-	if err := os.WriteFile(wav, []byte("RIFF"), 0o640); err != nil {
-		t.Fatal(err)
-	}
-	s := New(t.TempDir(), Dependencies{
-		Dialogs: fakeDialogs{scrubFiles: []string{img, wav}},
-		Getenv:  os.Getenv,
-		History: history.New(filepath.Join(t.TempDir(), "history.json")),
-	})
+	img := writeFile(t, filepath.Join(dir, "p.png"), []byte("\x89PNG\r\n\x1a\n"))
+	wav := writeFile(t, filepath.Join(dir, "a.wav"), []byte("RIFF"))
+	s := newTestService(t, Dependencies{Dialogs: fakeDialogs{scrubFiles: []string{img, wav}}})
 	if _, err := s.Run(RunRequest{Scrub: true}); err == nil {
 		t.Fatal("expected error before files are chosen")
 	}
@@ -159,24 +126,18 @@ func TestRunValidation(t *testing.T) {
 		t.Fatal("expected non-media (mixed) doppler rejection")
 	}
 
-	s2 := New(t.TempDir(), Dependencies{
-		Dialogs: fakeDialogs{scrubFiles: []string{img}},
-		Getenv:  os.Getenv,
-		History: history.New(filepath.Join(t.TempDir(), "history.json")),
-	})
+	s2 := newTestService(t, Dependencies{Dialogs: fakeDialogs{scrubFiles: []string{img}}})
 	if _, err := s2.SelectFiles(); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s2.Run(RunRequest{Doppler: true, Mode: "strip"}); err == nil {
 		t.Fatal("expected non-media doppler rejection")
 	}
-	s3 := New(t.TempDir(), Dependencies{
+	s3 := newTestService(t, Dependencies{
 		Dialogs: fakeDialogs{
 			scrubFiles: []string{wav},
 			save:       filepath.Join(dir, "out_noppler.wav"),
 		},
-		Getenv:  os.Getenv,
-		History: history.New(filepath.Join(t.TempDir(), "history.json")),
 	})
 	if _, err := s3.SelectFiles(); err != nil {
 		t.Fatal(err)
@@ -196,16 +157,10 @@ func TestRemoveFileAndPerOutput(t *testing.T) {
 	b := filepath.Join(dir, "b.png")
 	c := filepath.Join(dir, "c.png")
 	for _, p := range []string{a, b, c} {
-		if err := os.WriteFile(p, []byte("\x89PNG\r\n\x1a\n"), 0o640); err != nil {
-			t.Fatal(err)
-		}
+		writeFile(t, p, []byte("\x89PNG\r\n\x1a\n"))
 	}
 	outB := filepath.Join(dir, "custom_b.png")
-	s := New(t.TempDir(), Dependencies{
-		Dialogs: fakeDialogs{scrubFiles: []string{a, b, c}, save: outB},
-		Getenv:  os.Getenv,
-		History: history.New(filepath.Join(t.TempDir(), "history.json")),
-	})
+	s := newTestService(t, Dependencies{Dialogs: fakeDialogs{scrubFiles: []string{a, b, c}, save: outB}})
 	items, err := s.SelectFiles()
 	if err != nil || len(items) != 3 {
 		t.Fatalf("%v %+v", err, items)
@@ -215,11 +170,7 @@ func TestRemoveFileAndPerOutput(t *testing.T) {
 		t.Fatalf("remove middle: %v %+v", err, left)
 	}
 	// Re-select full set, set output on index 1, scrub honors it.
-	s = New(t.TempDir(), Dependencies{
-		Dialogs: fakeDialogs{scrubFiles: []string{a, b}, save: outB},
-		Getenv:  os.Getenv,
-		History: history.New(filepath.Join(t.TempDir(), "history.json")),
-	})
+	s = newTestService(t, Dependencies{Dialogs: fakeDialogs{scrubFiles: []string{a, b}, save: outB}})
 	if _, err := s.SelectFiles(); err != nil {
 		t.Fatal(err)
 	}
@@ -236,12 +187,8 @@ func TestRemoveFileAndPerOutput(t *testing.T) {
 	png = append(png, chunk("IHDR", make([]byte, 13))...)
 	png = append(png, chunk("tEXt", []byte("GPS\x00fixture"))...)
 	png = append(png, chunk("IEND", nil)...)
-	if err := os.WriteFile(a, png, 0o640); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(b, png, 0o640); err != nil {
-		t.Fatal(err)
-	}
+	writeFile(t, a, png)
+	writeFile(t, b, png)
 	res, err := s.Run(RunRequest{Scrub: true, KeepOrientation: true})
 	if err != nil || len(res.ScrubResults) != 2 {
 		t.Fatalf("%v %+v", err, res)
@@ -259,7 +206,6 @@ func TestRemoveFileAndPerOutput(t *testing.T) {
 func TestDTOsSerializeWithGoFieldNames(t *testing.T) {
 	for name, v := range map[string]any{
 		"history": HistoryEntryDTO{ID: "1"},
-		"doctor":  DoctorReportDTO{OK: true},
 		"run":     RunResultDTO{Output: "x"},
 	} {
 		b, err := json.Marshal(v)
@@ -279,7 +225,7 @@ func TestDTOsSerializeWithGoFieldNames(t *testing.T) {
 }
 
 func TestDopplerOptions(t *testing.T) {
-	s := New(t.TempDir(), Dependencies{Getenv: os.Getenv})
+	s := New(Dependencies{Getenv: os.Getenv})
 	strip, err := s.dopplerOptions(RunRequest{Mode: "strip", Mono: true, Strength: 1, Decoy: true}, "in.mp4", "out.mp4", progressSpan{0, 100}, "")
 	if err != nil {
 		t.Fatal(err)
@@ -310,4 +256,71 @@ func TestPreferFindings(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("fallback %#v", got)
 	}
+}
+
+func TestMapProgress(t *testing.T) {
+	cases := []struct {
+		local, lo, hi, want int
+	}{
+		{0, 0, 100, 0},
+		{100, 0, 100, 100},
+		{50, 20, 75, 47},
+		{0, 20, 75, 20},
+		{100, 20, 75, 75},
+		{100, 75, 100, 100},
+		{0, 70, 80, 70},
+		{100, 70, 80, 80},
+		{150, 0, 100, 100},
+		{-10, 0, 100, 0},
+		{50, 80, 20, 50}, // swapped bounds
+	}
+	for _, c := range cases {
+		if got := mapProgress(c.local, c.lo, c.hi); got != c.want {
+			t.Fatalf("mapProgress(%d,%d,%d)=%d want %d", c.local, c.lo, c.hi, got, c.want)
+		}
+	}
+}
+
+func TestProgressSpanSlice(t *testing.T) {
+	sp := progressSpan{25, 100}
+	if got := sp.slice(0, 2); got != (progressSpan{25, 62}) {
+		t.Fatalf("file 0: %+v", got)
+	}
+	if got := sp.slice(1, 2); got != (progressSpan{62, 100}) {
+		t.Fatalf("file 1: %+v", got)
+	}
+	if got := (progressSpan{}).orFull(); got != (progressSpan{0, 100}) {
+		t.Fatalf("orFull: %+v", got)
+	}
+}
+
+func TestProgressSpanPct(t *testing.T) {
+	sp := progressSpan{0, 50}
+	if got := sp.pct(0, 20); got != (progressSpan{0, 10}) {
+		t.Fatalf("pct 0-20: %+v", got)
+	}
+	if got := sp.pct(20, 75); got != (progressSpan{10, 37}) {
+		t.Fatalf("pct 20-75: %+v", got)
+	}
+	if got := sp.pct(75, 100); got != (progressSpan{37, 50}) {
+		t.Fatalf("pct 75-100: %+v", got)
+	}
+}
+
+// writeFile writes body to path and returns path.
+func writeFile(t *testing.T, path string, body []byte) string {
+	t.Helper()
+	if err := os.WriteFile(path, body, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// newTestService is a Service with the process environment and its own
+// history file.
+func newTestService(t *testing.T, deps Dependencies) *Service {
+	t.Helper()
+	deps.Getenv = os.Getenv
+	deps.History = history.New(filepath.Join(t.TempDir(), "history.json"))
+	return New(deps)
 }

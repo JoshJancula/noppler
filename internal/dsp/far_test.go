@@ -3,7 +3,6 @@ package dsp
 import (
 	"math"
 	"os"
-	"sort"
 	"strconv"
 	"testing"
 )
@@ -40,8 +39,7 @@ func (a slowAnalyst) gram(s []float64) ([][]float64, []float64) {
 		for f := range z {
 			col[f] = z[f][b]
 		}
-		sort.Float64s(col)
-		m := col[len(col)/2]
+		m := median(col)
 		for f := range z {
 			z[f][b] -= m
 		}
@@ -99,9 +97,7 @@ func (a slowAnalyst) search(z [][]float64, ts []float64, e emitter, ks []int, se
 }
 
 func TestDistantFlyoverRemoved(t *testing.T) {
-	if testing.Short() {
-		t.Skip("scene-level attack skipped in -short")
-	}
+	skipShort(t, "scene-level attack")
 	long := 120.0
 	if os.Getenv("NOPPLER_ATTACK") == "full" {
 		long = 180

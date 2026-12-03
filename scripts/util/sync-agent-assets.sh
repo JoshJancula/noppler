@@ -8,9 +8,9 @@ if [[ $# -gt $((CHECK)) ]]; then echo "Usage: $0 [--check]" >&2; exit 2; fi
 runtimes=(codex claude cursor opencode)
 issues=0
 sync_file() {
-  local src="$1" dst="$2" rendered="$3"
+  local dst="$1" rendered="$2"
   if (( CHECK )); then
-    if [[ ! -f "$dst" ]] || ! cmp -s "$rendered" "$dst"; then echo "stale or missing: ${dst#$ROOT/}"; issues=1; fi
+    if [[ ! -f "$dst" ]] || ! cmp -s "$rendered" "$dst"; then echo "stale or missing: ${dst#"$ROOT"/}"; issues=1; fi
   else mkdir -p "$(dirname "$dst")"; cp "$rendered" "$dst"; fi
 }
 tmp="$(mktemp -d)"
@@ -22,7 +22,7 @@ for src in "$ROOT"/agents/skills/*/*; do
   base="$(basename "$src")"
   for runtime in "${runtimes[@]}" agents; do
     dst="$ROOT/.$runtime/skills/$skill/$base"
-    sync_file "$src" "$dst" "$src"
+    sync_file "$dst" "$src"
   done
 done
 # Canonical agents use a per-runtime `models` map. Emit each runtime's own
@@ -66,11 +66,11 @@ for src in "$ROOT"/agents/agents/*.md; do
       printf 'name = "%s"\ndescription = "%s"\nmodel = "%s"\n' "$name" "$desc_esc" "$model" > "$rendered"
       [[ -z "$effort" ]] || printf 'model_reasoning_effort = "%s"\n' "$effort" >> "$rendered"
       printf 'developer_instructions = """\n%s\n"""\n' "$body" >> "$rendered"
-      sync_file "$src" "$ROOT/.codex/agents/$name.toml" "$rendered"
+      sync_file "$ROOT/.codex/agents/$name.toml" "$rendered"
     else
       rendered="$tmp/$name-$runtime.md"
       awk -v runtime="$runtime" -v model="$model" 'BEGIN{fm=0; done=0} /^---$/{if (fm==1 && !done) {print "model: " model; done=1} fm++; skip=0; print; next} fm==1 && $0=="models:" {skip=1; next} fm==1 && skip && /^  / {if ($0 ~ "^  " runtime ":$") {in_runtime=1; next} if(in_runtime && /^    /) next; in_runtime=0; next} fm==1 && skip && !/^  / {skip=0} !skip {print}' "$src" > "$rendered"
-      sync_file "$src" "$ROOT/.$runtime/agents/$name.md" "$rendered"
+      sync_file "$ROOT/.$runtime/agents/$name.md" "$rendered"
     fi
   done
 done

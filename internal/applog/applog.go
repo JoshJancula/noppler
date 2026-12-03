@@ -139,7 +139,7 @@ func ExportZip(logDir, destPath string) error {
 		if err != nil {
 			return err
 		}
-		_, err = io.WriteString(w, "No noppler log files were present at export time.\n")
+		_, err = io.WriteString(w, "No Noppler log files were present at export time.\n")
 		return err
 	}
 	return nil

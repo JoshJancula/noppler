@@ -26,12 +26,11 @@ const mock = () => {
   const ok = async () => {};
   window.go = { desktop: { Service: {
     SelectFiles: async () => files, AddFiles: async () => files, ClearFiles: ok, RemoveFile: async () => files.slice(1),
-    SelectFileOutput: async () => "/x", ClearFileOutput: ok, SelectInput: async () => "", SelectOutput: async () => "",
-    Process: async () => "", Run: async () => ({Output:"", DidDoppler:false, DidScrub:false, InspectOnly:true, ScrubResults:[res(files[0].Input,"MOV"),res(files[1].Input,"HEIC")]}),
-    RunFile: async () => ({}), SelectScrubInputs: async () => [], Scrub: async () => [], ScrubFile: async () => ({}), Cancel: ok,
+    SelectFileOutput: async () => "/x", ClearFileOutput: ok,
+    Run: async () => ({Output:"", DidDoppler:false, DidScrub:false, InspectOnly:true, ScrubResults:[res(files[0].Input,"MOV"),res(files[1].Input,"HEIC")]}), Cancel: ok,
     ListHistory: async () => hist, ClearHistory: ok, DeleteHistory: ok, RevealPath: ok, ReuseInput: ok,
-    Doctor: async () => ({OK:true,Mode:"host",DockerOK:true,ImageOK:true,FFmpegOK:true}), ExportLogs: async () => "", ReadLogs: async () => "line one\nline two\n".repeat(30),
-    RevealLogDir: ok, GetVersion: async () => "dev-1", Platform: async () => "darwin", LogDir: async () => "/x" } } };
+    ExportLogs: async () => "", ReadLogs: async () => "line one\nline two\n".repeat(30),
+    GetVersion: async () => "dev-1", Platform: async () => "darwin" } } };
 };
 const browser = await chromium.launch();
 const sizes = [[880,640],[1100,760],[1440,900],[1920,1080]];

@@ -6,7 +6,6 @@ import (
 	"math/rand/v2"
 	"os"
 	"slices"
-	"sort"
 	"testing"
 )
 
@@ -270,8 +269,7 @@ func (a curveAttacker) zmap(s []float64) [][]float64 {
 		for b := range med {
 			lo, hi := max(0, b-30), min(nb, b+31)
 			w = append(w[:0], row[lo:hi]...)
-			sort.Float64s(w)
-			med[b] = w[len(w)/2]
+			med[b] = median(w)
 		}
 		for b := range row {
 			row[b] -= med[b]
@@ -285,8 +283,7 @@ func (a curveAttacker) zmap(s []float64) [][]float64 {
 		for f := range z {
 			col[f] = z[f][b]
 		}
-		sort.Float64s(col)
-		m := col[len(col)/2]
+		m := median(col)
 		for f := range z {
 			z[f][b] -= m
 		}
@@ -415,8 +412,7 @@ func avgProminence(s []float64, rate int, hz float64) float64 {
 		}
 		nb = append(nb, avg[k])
 	}
-	sort.Float64s(nb)
-	return 20 * math.Log10(peak/(nb[len(nb)/2]+1e-12))
+	return 20 * math.Log10(peak/(median(nb)+1e-12))
 }
 
 // steadyFreqs are the frequencies a source holds for seconds at a time: the
@@ -568,9 +564,7 @@ func matrixConfig() matrixRun {
 }
 
 func TestAttackerMatrix(t *testing.T) {
-	if testing.Short() {
-		t.Skip("attacker matrix skipped in -short")
-	}
+	skipShort(t, "attacker matrix")
 	mc := matrixConfig()
 	aac := aacCodec(t)
 	for _, rate := range mc.rates {
@@ -730,9 +724,7 @@ func gccLagTrack(p PCM, maxLag int) []float64 {
 // between two phone microphones. Mono output must leave nothing to track; the
 // stereo figures are logged as a known limit.
 func TestStereoBearingAttacker(t *testing.T) {
-	if testing.Short() {
-		t.Skip("scene-level attack skipped in -short")
-	}
+	skipShort(t, "scene-level attack")
 	cfg := sceneCfg{rate: 48000, secs: 12, seed: 5, stereo: true}
 	e := carEmitter
 	in := buildScene(sceneSpec{name: "street", speech: 0.03, emitters: []emitter{e}}, cfg, -1)
@@ -769,5 +761,13 @@ func TestStereoBearingAttacker(t *testing.T) {
 		if math.Abs(mo) > 0.2 {
 			t.Errorf("%s with mono still gives a bearing track (correlation %.2f)", name, mo)
 		}
+	}
+}
+
+// skipShort skips a slow test, named by what, under -short.
+func skipShort(t *testing.T, what string) {
+	t.Helper()
+	if testing.Short() {
+		t.Skip(what + " skipped in -short")
 	}
 }

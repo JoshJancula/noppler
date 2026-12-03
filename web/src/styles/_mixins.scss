@@ -16,10 +16,3 @@
   font-size: var(--n-text-md);
   line-height: var(--n-leading-snug);
 }
-
-@mixin panel-surface {
-  border: var(--n-line) solid var(--n-border);
-  border-radius: var(--n-radius-lg);
-  background: var(--n-surface);
-  box-shadow: var(--n-shadow-panel);
-}
