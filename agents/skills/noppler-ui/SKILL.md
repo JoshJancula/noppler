@@ -29,8 +29,7 @@ Wails bindings: `noppler-desktop`. Strings: `noppler-i18n`.
 - Theme and Language remain the **first two** Settings panels.
 - Light / dark / system themes via `ThemeService` and `data-theme` tokens in
   `web/src/styles/_tokens.scss`.
-- Prefer quarantini-style flat `app/` layout: `components/`, `pages/`,
-  `services/`, `models/`, `pipes/`, `core/`.
+- Keep the flat `app/` layout: `components/`, `pages/`, `services/`, `models/`.
 - No emoji in UI copy or assets you author.
 
 ## Responsive layout (the window is resizable)

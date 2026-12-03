@@ -20,7 +20,7 @@ Binding notes: [reference.md](reference.md). UI rules: `noppler-ui`. Strings:
   module. Root CLI stays CGO-free; desktop may use host CGO/SDKs.
 - Angular must not own DSP. Desktop exposes bindings; processing stays in
   `internal/pipeline` / `internal/dsp`.
-- Preserve strict CSP. Prefer quarantini-style asset middleware.
+- Preserve the strict CSP set by the `security` middleware in `desktop/main.go`.
 - Open/save of media paths uses **native dialogs**, not silent frontend paths.
 - Expose diagnostics: `ExportLogs`, `ReadLogs` and the log policy calls.
 - Process failures must surface enough detail for the Angular error modal.
