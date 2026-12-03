@@ -6,6 +6,7 @@
 | `build-desktop.sh` | Native desktop app build for macOS, Linux or Windows (MSYS2) |
 | `docker-image.sh` | Local `noppler:local` runtime image (CLI + ffmpeg) |
 | `build-ffmpeg.sh` | Pinned LGPL ffmpeg and ffprobe for release archives |
+| `third-party-licenses.sh` | `THIRD_PARTY_LICENSES.txt` for release archives (Go modules, YAMNet, npm) |
 | `package-release.sh` | Release archives for the host platform, used by `release.yml` |
 
 Do not put integration tests here — use `scripts/test/`.
