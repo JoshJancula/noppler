@@ -13,15 +13,19 @@ make yours annoyingly difficult to place.
 macOS and Linux:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/JoshJancula/noppler/main/install.sh | sh                   # CLI
-curl -fsSL https://raw.githubusercontent.com/JoshJancula/noppler/main/install.sh | sh -s -- --desktop  # CLI and desktop app
+# CLI only
+curl -fsSL https://raw.githubusercontent.com/JoshJancula/noppler/main/install.sh | sh
+# CLI and desktop app
+curl -fsSL https://raw.githubusercontent.com/JoshJancula/noppler/main/install.sh | sh -s -- --desktop
 ```
 
 Windows (PowerShell):
 
 ```powershell
-irm https://raw.githubusercontent.com/JoshJancula/noppler/main/install.ps1 | iex                                                  # CLI
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/JoshJancula/noppler/main/install.ps1))) -Desktop   # CLI and desktop app
+# CLI only
+irm https://raw.githubusercontent.com/JoshJancula/noppler/main/install.ps1 | iex
+# CLI and desktop app
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/JoshJancula/noppler/main/install.ps1))) -Desktop
 ```
 
 
@@ -41,7 +45,7 @@ irm https://raw.githubusercontent.com/JoshJancula/noppler/main/install.ps1 | iex
 | Arch | `sudo pacman -S webkit2gtk-4.1` |
 | openSUSE | `sudo zypper install libwebkit2gtk-4_1-0` |
 
-To build from source instead, see [CONTRIBUTING.md](CONTRIBUTING.md). 
+To build from source instead, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Use
 
@@ -58,18 +62,18 @@ menu, or run `noppler ui` on any system. To start it from a terminal directly:
 
 ```bash
 # check that ffmpeg is available
-noppler doctor  
-# open desktop app                                 
-noppler ui   
-# report audio location cues, write nothing                                   
-noppler analyze in.mp4 in_noppler.mp4 
-# list GPS, device and time metadata           
-noppler scrub --inspect IMG_1234.HEIC 
+noppler doctor
+# open desktop app
+noppler ui
+# report audio location cues, write nothing
+noppler analyze in.mp4 in_noppler.mp4
+# list GPS, device and time metadata
+noppler scrub --inspect IMG_1234.HEIC
 # scrub metadata
-noppler scrub IMG_1234.HEIC clip.mov 
-# process files         
-noppler process -i in.mp4 --mode strip 
-noppler process -i in.mp4 --mode destroy --decoy 
+noppler scrub IMG_1234.HEIC clip.mov
+# process files
+noppler process -i in.mp4 --mode strip
+noppler process -i in.mp4 --mode destroy --decoy
 noppler process -i in.mp4 --mode destroy --strategy warp
 # export logs
 noppler logs export -o ./noppler-logs.zip
@@ -101,4 +105,4 @@ limits.
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). 
+Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
