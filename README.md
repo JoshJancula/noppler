@@ -86,4 +86,6 @@ limits.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). You can use, change
+and redistribute Noppler, including commercially. If you build on it, please
+credit it as "Powered by Noppler".

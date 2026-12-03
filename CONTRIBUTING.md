@@ -63,7 +63,9 @@ desktop flow. Read it before a change that touches more than one package.
 - Agent skills: edit `agents/`, then `make sync-agent-assets`
   (`make sync-agent-assets-check` checks drift).
 - Scripts are split by role: `scripts/build`, `scripts/test`, `scripts/util`.
-- Project license is MIT. Flag GPL, AGPL and LGPL dependencies before use.
+- Project license is Apache-2.0; contributions are accepted under it. Flag GPL,
+  AGPL and LGPL dependencies before use. If a new dependency has its own
+  NOTICE file, it ships automatically in `THIRD_PARTY_LICENSES.txt`.
 
 ## Releases
 
