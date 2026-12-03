@@ -4,7 +4,6 @@ import (
 	"math"
 	"math/cmplx"
 	"slices"
-	"sort"
 )
 
 // Refilling a removed Doppler curve.
@@ -627,12 +626,10 @@ func (b *borrower) passLevel(i, g int) (level, contrast float64) {
 	}
 	level, contrast = math.Inf(-1), math.Inf(1)
 	if len(dbs) > 0 {
-		sort.Float64s(dbs)
-		level = dbs[len(dbs)/2]
+		level = median(dbs)
 	}
 	if len(cs) > 0 {
-		sort.Float64s(cs)
-		contrast = cs[len(cs)/2]
+		contrast = median(cs)
 	}
 	if len(b.levelCache) > 64*b.maxShift {
 		clear(b.levelCache)

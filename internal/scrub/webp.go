@@ -2,6 +2,7 @@ package scrub
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/binary"
 	"fmt"
 )
@@ -41,10 +42,7 @@ func stripWebP(in []byte, keepOrientation bool) ([]byte, []Finding, error) {
 			return nil, nil, fmt.Errorf("scrub: truncated WebP chunk")
 		}
 		data := in[pos+8 : pos+8+n]
-		end := pos + 8 + padded
-		if end > riffEnd {
-			end = riffEnd
-		}
+		end := min(pos+8+padded, riffEnd)
 		chunk := in[pos:end]
 		pos = end
 
@@ -62,15 +60,9 @@ func stripWebP(in []byte, keepOrientation bool) ([]byte, []Finding, error) {
 		case "EXIF":
 			info := parseExif(bytes.TrimPrefix(data, exifID))
 			findings = append(findings, info.findings...)
-			if info.orientation != 0 {
-				orientation = info.orientation
-			}
+			orientation = cmp.Or(info.orientation, orientation)
 		case "XMP ":
-			fs := xmpFindings("xmp", data)
-			if fs == nil {
-				fs = []Finding{{Container: "xmp", Category: CatOther, Detail: "XMP packet"}}
-			}
-			findings = append(findings, fs...)
+			findings = append(findings, xmpPacketFindings(data)...)
 		default:
 			findings = append(findings, Finding{Container: "webp", Category: CatOther, Detail: "chunk " + fourcc})
 		}

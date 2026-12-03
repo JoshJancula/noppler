@@ -2,12 +2,16 @@
 package history
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
+
+	"github.com/JoshJancula/noppler/internal/paths"
 )
 
 const maxEntries = 50
@@ -82,10 +86,7 @@ func (s *Store) Add(e Entry) error {
 		return err
 	}
 	cur = append([]Entry{e}, cur...)
-	if len(cur) > maxEntries {
-		cur = cur[:maxEntries]
-	}
-	return s.writeLocked(cur)
+	return s.writeLocked(cur[:min(len(cur), maxEntries)])
 }
 
 // Clear removes all entries.
@@ -106,16 +107,8 @@ func (s *Store) Delete(id string) error {
 	if err != nil {
 		return err
 	}
-	next := make([]Entry, 0, len(cur))
-	found := false
-	for _, e := range cur {
-		if e.ID == id {
-			found = true
-			continue
-		}
-		next = append(next, e)
-	}
-	if !found {
+	next := slices.DeleteFunc(cur, func(e Entry) bool { return e.ID == id })
+	if len(next) == len(cur) {
 		return fmt.Errorf("history: entry not found")
 	}
 	return s.writeLocked(next)
@@ -140,9 +133,6 @@ func (s *Store) readLocked() ([]Entry, error) {
 }
 
 func (s *Store) writeLocked(entries []Entry) error {
-	if err := os.MkdirAll(filepath.Dir(s.path), 0o750); err != nil {
-		return err
-	}
 	if entries == nil {
 		entries = []Entry{}
 	}
@@ -150,9 +140,5 @@ func (s *Store) writeLocked(entries []Entry) error {
 	if err != nil {
 		return err
 	}
-	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o640); err != nil {
-		return err
-	}
-	return os.Rename(tmp, s.path)
+	return paths.WriteAtomic(s.path, 0o640, bytes.NewReader(b))
 }

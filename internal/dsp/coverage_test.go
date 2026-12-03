@@ -3,7 +3,6 @@ package dsp
 import (
 	"math"
 	"math/rand/v2"
-	"sort"
 	"testing"
 )
 
@@ -54,8 +53,7 @@ func longProminence(s []float64, hz float64) float64 {
 		}
 		nb = append(nb, avg[k])
 	}
-	sort.Float64s(nb)
-	return 20 * math.Log10(peak/nb[len(nb)/2])
+	return 20 * math.Log10(peak/median(nb))
 }
 
 func strip48(s []float64) []float64 {
@@ -241,5 +239,63 @@ func TestSteadyLineBetweenBinsRemoved(t *testing.T) {
 	}
 	if after, at := worstLine(channel(out, 0), cfg.rate, hoverEmitter, 400, 3300); after > 4 {
 		t.Errorf("drone line at %.0f Hz still %.1f dB over the floor (was %.1f)", at, after, before)
+	}
+}
+
+// Strip's decoys are passes the search takes for real ones, and they stay
+// inside the kept band.
+func TestStripDecoysInBand(t *testing.T) {
+	skipShort(t, "scene-level attack")
+	in := speechLike(48000, 60, 0.15, 7)
+	r := covNoise(60, 0.01, 7)
+	for i := range in.Samples {
+		in.Samples[i] += r[i]
+	}
+	run := func(decoy bool) PCM {
+		out, err := Strip(in, StripOptions{Seed: 9, Decoy: decoy})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	plain, with := run(false), run(true)
+	if n, m := len(findPasses(plain.Samples, 48000, 300, 3400)), len(findPasses(with.Samples, 48000, 300, 3400)); m <= n {
+		t.Errorf("decoys added no pass the search finds (%d without, %d with)", n, m)
+	}
+	total := BandEnergy(with, 300, 3400)
+	for _, b := range [][2]float64{{20, 250}, {3550, 20000}} {
+		if e := BandEnergy(with, b[0], b[1]); e > total*1e-3 {
+			t.Errorf("decoys put %.2g of %.2g energy in %v Hz", e, total, b)
+		}
+	}
+}
+
+// The bed at 0 dB matches the recording's quiet level, which raises that
+// level about 3 dB.
+func TestBedRaisesQuietLevel(t *testing.T) {
+	sp := speechLike(48000, 20, 0.2, 3)
+	r := covNoise(20, 0.01, 3)
+	for i := range sp.Samples {
+		sp.Samples[i] += r[i]
+	}
+	floor := func(s []float64) float64 {
+		l := quantileLevels(s, 2048, 512, freqToBin(800, 2048, 48000), freqToBin(3000, 2048, 48000), bedPercentile)
+		var sum float64
+		for _, v := range l {
+			sum += 20 * math.Log10(v+1e-12)
+		}
+		return sum / float64(len(l))
+	}
+	level := func(opt StripOptions) float64 {
+		opt.Seed = 5
+		out, err := Strip(sp, opt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return floor(out.Samples)
+	}
+	off, on := level(StripOptions{}), level(StripOptions{Bed: true})
+	if rise := on - off; rise < 2 || rise > 4 {
+		t.Errorf("bed raised the quiet level %.1f dB, want about 3", rise)
 	}
 }

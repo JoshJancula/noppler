@@ -3,6 +3,7 @@ import {
   ElementRef,
   OnDestroy,
   OnInit,
+  WritableSignal,
   computed,
   inject,
   signal,
@@ -60,21 +61,26 @@ export class SettingsPage implements OnInit, OnDestroy {
   readonly live = signal(false);
   readonly retainDays = signal(DEFAULT_POLICY.RetainDays);
   readonly maxTotalMB = signal(DEFAULT_POLICY.MaxTotalMB);
-  readonly savedRetainDays = signal(DEFAULT_POLICY.RetainDays);
-  readonly savedMaxTotalMB = signal(DEFAULT_POLICY.MaxTotalMB);
-  readonly policyMinDays = signal(DEFAULT_POLICY.MinDays);
-  readonly policyMaxDays = signal(DEFAULT_POLICY.MaxDays);
-  readonly policyMinMB = signal(DEFAULT_POLICY.MinMB);
-  readonly policyMaxMB = signal(DEFAULT_POLICY.MaxMB);
+  /** The saved policy with its limits; edits live in the two signals above. */
+  readonly policy = signal(DEFAULT_POLICY);
   readonly policyBusy = signal(false);
   readonly policyOpen = signal(false);
 
   readonly languages = [{ code: "en", labelKey: "settings.language.en" }];
+  readonly themes = [
+    { value: "light", icon: "sunny-outline" },
+    { value: "dark", icon: "moon-outline" },
+    { value: "system", icon: "desktop-outline" },
+  ] as const;
+  readonly policyFields = [
+    { key: "settings.logs_retain_days", value: this.retainDays, min: "MinDays", max: "MaxDays" },
+    { key: "settings.logs_max_mb", value: this.maxTotalMB, min: "MinMB", max: "MaxMB" },
+  ] as const;
 
   readonly policyDirty = computed(
     () =>
-      this.retainDays() !== this.savedRetainDays() ||
-      this.maxTotalMB() !== this.savedMaxTotalMB(),
+      this.retainDays() !== this.policy().RetainDays ||
+      this.maxTotalMB() !== this.policy().MaxTotalMB,
   );
 
   readonly matchCount = computed(() =>
@@ -139,30 +145,21 @@ export class SettingsPage implements OnInit, OnDestroy {
     }
     if (event.key === "ArrowDown" || (event.key === "Enter" && !event.shiftKey)) {
       event.preventDefault();
-      this.nextMatch();
+      this.stepMatch(1);
       return;
     }
     if (event.key === "ArrowUp" || (event.key === "Enter" && event.shiftKey)) {
       event.preventDefault();
-      this.prevMatch();
+      this.stepMatch(-1);
     }
   }
 
-  nextMatch(): void {
+  stepMatch(delta: 1 | -1): void {
     const count = this.matchCount();
     if (count <= 0) {
       return;
     }
-    this.matchIndex.set(clampMatchIndex(this.matchIndex() + 1, count));
-    this.queueScrollToActive();
-  }
-
-  prevMatch(): void {
-    const count = this.matchCount();
-    if (count <= 0) {
-      return;
-    }
-    this.matchIndex.set(clampMatchIndex(this.matchIndex() - 1, count));
+    this.matchIndex.set(clampMatchIndex(this.matchIndex() + delta, count));
     this.queueScrollToActive();
   }
 
@@ -183,28 +180,20 @@ export class SettingsPage implements OnInit, OnDestroy {
 
   toggleLogPolicy(): void {
     if (this.policyOpen()) {
-      this.retainDays.set(this.savedRetainDays());
-      this.maxTotalMB.set(this.savedMaxTotalMB());
+      this.retainDays.set(this.policy().RetainDays);
+      this.maxTotalMB.set(this.policy().MaxTotalMB);
       this.policyOpen.set(false);
       return;
     }
     this.policyOpen.set(true);
   }
 
-  onRetainDaysInput(event: Event): void {
+  onPolicyInput(event: Event, target: WritableSignal<number>): void {
     const n = Number((event.target as HTMLInputElement).value);
     if (!Number.isFinite(n)) {
       return;
     }
-    this.retainDays.set(Math.round(n));
-  }
-
-  onMaxTotalMBInput(event: Event): void {
-    const n = Number((event.target as HTMLInputElement).value);
-    if (!Number.isFinite(n)) {
-      return;
-    }
-    this.maxTotalMB.set(Math.round(n));
+    target.set(Math.round(n));
   }
 
   private async loadLogPolicy(): Promise<void> {
@@ -247,18 +236,9 @@ export class SettingsPage implements OnInit, OnDestroy {
     if (this.policyBusy() || !this.policyDirty()) {
       return;
     }
-    const days = this.clampInt(
-      this.retainDays(),
-      this.policyMinDays(),
-      this.policyMaxDays(),
-      this.savedRetainDays(),
-    );
-    const mb = this.clampInt(
-      this.maxTotalMB(),
-      this.policyMinMB(),
-      this.policyMaxMB(),
-      this.savedMaxTotalMB(),
-    );
+    const saved = this.policy();
+    const days = this.clampInt(this.retainDays(), saved.MinDays, saved.MaxDays, saved.RetainDays);
+    const mb = this.clampInt(this.maxTotalMB(), saved.MinMB, saved.MaxMB, saved.MaxTotalMB);
     this.retainDays.set(days);
     this.maxTotalMB.set(mb);
     this.policyBusy.set(true);
@@ -285,12 +265,13 @@ export class SettingsPage implements OnInit, OnDestroy {
   private applyLogPolicy(policy: LogPolicy): void {
     this.retainDays.set(policy.RetainDays);
     this.maxTotalMB.set(policy.MaxTotalMB);
-    this.savedRetainDays.set(policy.RetainDays);
-    this.savedMaxTotalMB.set(policy.MaxTotalMB);
-    this.policyMinDays.set(policy.MinDays || DEFAULT_POLICY.MinDays);
-    this.policyMaxDays.set(policy.MaxDays || DEFAULT_POLICY.MaxDays);
-    this.policyMinMB.set(policy.MinMB || DEFAULT_POLICY.MinMB);
-    this.policyMaxMB.set(policy.MaxMB || DEFAULT_POLICY.MaxMB);
+    this.policy.set({
+      ...policy,
+      MinDays: policy.MinDays || DEFAULT_POLICY.MinDays,
+      MaxDays: policy.MaxDays || DEFAULT_POLICY.MaxDays,
+      MinMB: policy.MinMB || DEFAULT_POLICY.MinMB,
+      MaxMB: policy.MaxMB || DEFAULT_POLICY.MaxMB,
+    });
   }
 
   private clampInt(

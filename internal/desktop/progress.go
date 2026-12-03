@@ -7,19 +7,8 @@ func mapProgress(local, lo, hi int) int {
 	if hi < lo {
 		lo, hi = hi, lo
 	}
-	if lo < 0 {
-		lo = 0
-	}
-	if hi > 100 {
-		hi = 100
-	}
-	if local < 0 {
-		local = 0
-	}
-	if local > 100 {
-		local = 100
-	}
-	return lo + local*(hi-lo)/100
+	lo, hi = max(lo, 0), min(hi, 100)
+	return lo + min(max(local, 0), 100)*(hi-lo)/100
 }
 
 // progressSpan is an overall percent window for one phase of a Run.
@@ -43,12 +32,7 @@ func (sp progressSpan) slice(i, n int) progressSpan {
 	if n <= 0 {
 		return sp
 	}
-	if i < 0 {
-		i = 0
-	}
-	if i >= n {
-		i = n - 1
-	}
+	i = min(max(i, 0), n-1)
 	width := sp.hi - sp.lo
 	return progressSpan{
 		lo: sp.lo + i*width/n,
@@ -59,12 +43,7 @@ func (sp progressSpan) slice(i, n int) progressSpan {
 // pct remaps a local 0–100 phase window into this span.
 func (sp progressSpan) pct(lo, hi int) progressSpan {
 	sp = sp.orFull()
-	if lo < 0 {
-		lo = 0
-	}
-	if hi > 100 {
-		hi = 100
-	}
+	lo, hi = max(lo, 0), min(hi, 100)
 	if hi < lo {
 		lo, hi = hi, lo
 	}
@@ -86,10 +65,6 @@ func (s *Service) emitMapped(sp progressSpan, p pipeline.Progress) {
 	sp = sp.orFull()
 	p.Percent = mapProgress(p.Percent, sp.lo, sp.hi)
 	s.emitProgress(p)
-}
-
-func (s *Service) progressCB(sp progressSpan) func(pipeline.Progress) {
-	return s.progressCBMsg(sp, "")
 }
 
 func (s *Service) progressCBMsg(sp progressSpan, label string) func(pipeline.Progress) {

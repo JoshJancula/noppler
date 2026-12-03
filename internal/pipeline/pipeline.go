@@ -2,9 +2,9 @@
 package pipeline
 
 import (
+	"cmp"
 	"context"
 	"fmt"
-	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -37,7 +37,6 @@ type Media interface {
 	ExtractWAV(ctx context.Context, inputMedia, outputWAV string) error
 	Remux(ctx context.Context, mediaIn, audioWAV, outputMedia, videoCodec string) error
 	EncodeAudio(ctx context.Context, audioWAV, outputMedia string) error
-	Local() bool
 }
 
 // Options configures a single Process run.
@@ -55,7 +54,8 @@ type Options struct {
 	Decoy bool
 	// Mono averages channels first, removing inter-channel bearing cues.
 	Mono bool
-	// ReplaceOriginal overwrites the input after staging work in WorkDir.
+	// ReplaceOriginal writes over Output, or the input when Output is empty,
+	// instead of an unused sibling.
 	ReplaceOriginal bool
 	WorkDir         string // optional; empty creates a temp dir
 	Media           Media  // optional; constructed when nil
@@ -74,46 +74,13 @@ type Result struct {
 // Process runs validate → probe → extract → dsp → remux.
 func Process(ctx context.Context, opt Options) (Result, error) {
 	start := time.Now()
-	log := opt.Logger
-	if log == nil {
-		log = slog.Default()
-	}
-	progress := opt.OnProgress
-	if progress == nil {
-		progress = func(Progress) {}
-	}
-	report := func(stage string, pct int, msg string) {
-		progress(Progress{Stage: stage, Percent: pct, Message: msg})
-		log.Info("pipeline", "stage", stage, "percent", pct, "msg", msg)
-	}
-
-	report("validate", 5, "checking inputs")
-	if opt.Input == "" {
-		return Result{}, fmt.Errorf("pipeline: input is required")
-	}
-	inAbs, err := filepath.Abs(opt.Input)
+	j, err := newJob("pipeline", opt.Input, opt.Logger, opt.OnProgress)
 	if err != nil {
 		return Result{}, err
 	}
-	if st, err := os.Stat(inAbs); err != nil || st.IsDir() {
-		return Result{}, fmt.Errorf("pipeline: input not found: %s", opt.Input)
-	}
-	outAbs := opt.Output
-	if opt.ReplaceOriginal {
-		outAbs = inAbs
-	} else if outAbs == "" {
-		outAbs = defaultOutputPath(inAbs)
-	} else {
-		outAbs, err = filepath.Abs(outAbs)
-		if err != nil {
-			return Result{}, err
-		}
-	}
-	if !opt.ReplaceOriginal {
-		if outAbs == inAbs {
-			return Result{}, fmt.Errorf("pipeline: output must differ from input")
-		}
-		outAbs = paths.Unused(outAbs)
+	outAbs, err := paths.Output(j.input, opt.Output, defaultOutputPath(j.input), opt.ReplaceOriginal)
+	if err != nil {
+		return Result{}, fmt.Errorf("pipeline: %w", err)
 	}
 	switch opt.Mode {
 	case ModeStrip, ModeDestroy:
@@ -121,69 +88,35 @@ func Process(ctx context.Context, opt Options) (Result, error) {
 		return Result{}, fmt.Errorf("pipeline: unknown mode %q", opt.Mode)
 	}
 	if opt.Mode == ModeDestroy {
-		if opt.Strategy == "" {
-			opt.Strategy = dsp.StrategyAuto
-		}
+		opt.Strategy = cmp.Or(opt.Strategy, dsp.StrategyAuto)
 		if opt.Strategy != dsp.StrategyNoise && opt.Strategy != dsp.StrategyWarp && opt.Strategy != dsp.StrategyAuto {
 			return Result{}, fmt.Errorf("pipeline: unknown strategy %q", opt.Strategy)
 		}
 	}
 
-	workDir := opt.WorkDir
-	ownedWork := false
-	if workDir == "" {
-		workDir, err = os.MkdirTemp("", "noppler-*")
-		if err != nil {
-			return Result{}, err
-		}
-		ownedWork = true
-	} else if err := os.MkdirAll(workDir, 0o750); err != nil {
+	defer j.close()
+	if err := j.stage(opt.WorkDir, opt.Image, opt.Media); err != nil {
 		return Result{}, err
 	}
-	cleanup := func() {
-		if ownedWork {
-			_ = os.RemoveAll(workDir)
-		}
-	}
+	rawWAV := filepath.Join(j.work, "audio.wav")
+	procWAV := filepath.Join(j.work, "audio_processed.wav")
+	stagedOut := filepath.Join(j.work, "output"+ext(outAbs))
 
-	media := opt.Media
-	if media == nil {
-		ffOpts := ffmpeg.Options{Image: opt.Image, WorkDir: workDir}
-		client, err := ffmpeg.New(ffOpts)
-		if err != nil {
-			cleanup()
-			return Result{}, err
-		}
-		media = client
-	}
-
-	stagedIn := filepath.Join(workDir, "input"+ext(inAbs))
-	if err := copyFile(inAbs, stagedIn); err != nil {
-		cleanup()
-		return Result{}, fmt.Errorf("pipeline: stage input: %w", err)
-	}
-	rawWAV := filepath.Join(workDir, "audio.wav")
-	procWAV := filepath.Join(workDir, "audio_processed.wav")
-	stagedOut := filepath.Join(workDir, "output"+ext(outAbs))
-
-	report("probe", 15, "probing media")
-	info, err := media.Probe(ctx, stagedIn)
+	j.report("probe", 15, "probing media")
+	info, err := j.media.Probe(ctx, j.staged)
 	if err != nil {
-		cleanup()
 		return Result{}, err
 	}
-	log.Info("probe", "duration_sec", info.DurationSec, "rate", info.SampleRate, "channels", info.Channels)
+	j.log.Info("probe", "duration_sec", info.DurationSec, "rate", info.SampleRate, "channels", info.Channels)
 
-	report("extract", 30, "extracting audio")
-	if err := media.ExtractWAV(ctx, stagedIn, rawWAV); err != nil {
-		cleanup()
+	j.report("extract", 30, "extracting audio")
+	if err := j.media.ExtractWAV(ctx, j.staged, rawWAV); err != nil {
 		return Result{}, err
 	}
 
-	report("dsp", 55, "applying "+string(opt.Mode))
+	j.report("dsp", 55, "applying "+string(opt.Mode))
 	pcm, err := readWAV(rawWAV)
 	if err != nil {
-		cleanup()
 		return Result{}, err
 	}
 	var processed dsp.PCM
@@ -200,94 +133,115 @@ func Process(ctx context.Context, opt Options) (Result, error) {
 		})
 	}
 	if err != nil {
-		cleanup()
 		return Result{}, err
 	}
 	if err := writeWAV(procWAV, processed); err != nil {
-		cleanup()
 		return Result{}, err
 	}
 
 	if info.HasVideo {
-		report("remux", 80, "remuxing video")
-		if err := media.Remux(ctx, stagedIn, procWAV, stagedOut, info.VideoCodec); err != nil {
-			cleanup()
-			return Result{}, err
-		}
+		j.report("remux", 80, "remuxing video")
+		err = j.media.Remux(ctx, j.staged, procWAV, stagedOut, info.VideoCodec)
 	} else {
-		report("encode", 80, "encoding audio")
-		if err := media.EncodeAudio(ctx, procWAV, stagedOut); err != nil {
-			cleanup()
-			return Result{}, err
-		}
+		j.report("encode", 80, "encoding audio")
+		err = j.media.EncodeAudio(ctx, procWAV, stagedOut)
 	}
-
-	if err := os.MkdirAll(filepath.Dir(outAbs), 0o750); err != nil {
-		cleanup()
+	if err != nil {
 		return Result{}, err
 	}
-	if opt.ReplaceOriginal {
-		// Stage beside the original, then rename over it so a failed copy never
-		// truncates the input mid-write.
-		tmpFinal := filepath.Join(filepath.Dir(outAbs), ".noppler-replace-"+filepath.Base(outAbs))
-		_ = os.Remove(tmpFinal)
-		if err := copyFile(stagedOut, tmpFinal); err != nil {
-			cleanup()
-			return Result{}, fmt.Errorf("pipeline: write output: %w", err)
-		}
-		if err := os.Rename(tmpFinal, outAbs); err != nil {
-			_ = os.Remove(outAbs)
-			if err2 := os.Rename(tmpFinal, outAbs); err2 != nil {
-				_ = os.Remove(tmpFinal)
-				cleanup()
-				return Result{}, fmt.Errorf("pipeline: replace original: %w", err2)
-			}
-		}
-	} else if err := copyFile(stagedOut, outAbs); err != nil {
-		cleanup()
+
+	f, err := os.Open(stagedOut)
+	if err != nil {
+		return Result{}, err
+	}
+	defer func() { _ = f.Close() }()
+	if err := paths.WriteAtomic(outAbs, 0o640, f); err != nil {
 		return Result{}, fmt.Errorf("pipeline: write output: %w", err)
 	}
 
-	report("done", 100, "wrote "+outAbs)
-	cleanup()
+	j.report("done", 100, "wrote "+outAbs)
 	return Result{
 		Output:   outAbs,
-		WorkDir:  workDir,
+		WorkDir:  j.work,
 		Duration: time.Since(start),
 		Info:     info,
 	}, nil
 }
 
-func defaultOutputPath(input string) string {
-	ext := filepath.Ext(input)
-	base := strings.TrimSuffix(input, ext)
-	if ext == "" {
-		ext = ".mp4"
+// job is the setup Process and Analyze share: logging, progress, a work
+// directory, the media client and a staged copy of the input.
+type job struct {
+	name   string
+	log    *slog.Logger
+	report func(stage string, pct int, msg string)
+	input  string
+	work   string
+	owned  bool
+	staged string
+	media  Media
+}
+
+func newJob(name, input string, logger *slog.Logger, onProgress func(Progress)) (*job, error) {
+	j := &job{name: name, log: cmp.Or(logger, slog.Default())}
+	j.report = func(stage string, pct int, msg string) {
+		if onProgress != nil {
+			onProgress(Progress{Stage: stage, Percent: pct, Message: msg})
+		}
+		j.log.Info(name, "stage", stage, "percent", pct, "msg", msg)
 	}
-	return base + "_noppler" + ext
+	j.report("validate", 5, "checking input")
+	if input == "" {
+		return nil, fmt.Errorf("%s: input is required", name)
+	}
+	abs, err := filepath.Abs(input)
+	if err != nil {
+		return nil, err
+	}
+	if st, err := os.Stat(abs); err != nil || st.IsDir() {
+		return nil, fmt.Errorf("%s: input not found: %s", name, input)
+	}
+	j.input = abs
+	return j, nil
+}
+
+// stage creates the work directory (a temp one when workDir is empty, which
+// close removes), the media client when media is nil, and the staged input.
+func (j *job) stage(workDir, image string, media Media) error {
+	j.work = workDir
+	if workDir == "" {
+		dir, err := os.MkdirTemp("", "noppler-*")
+		if err != nil {
+			return err
+		}
+		j.work, j.owned = dir, true
+	} else if err := os.MkdirAll(workDir, 0o750); err != nil {
+		return err
+	}
+	j.media = media
+	if media == nil {
+		client, err := ffmpeg.New(ffmpeg.Options{Image: image, WorkDir: j.work})
+		if err != nil {
+			return err
+		}
+		j.media = client
+	}
+	j.staged = filepath.Join(j.work, "input"+ext(j.input))
+	if err := paths.CopyFile(j.input, j.staged); err != nil {
+		return fmt.Errorf("%s: stage input: %w", j.name, err)
+	}
+	return nil
+}
+
+func (j *job) close() {
+	if j.owned {
+		_ = os.RemoveAll(j.work)
+	}
+}
+
+func defaultOutputPath(input string) string {
+	return strings.TrimSuffix(input, filepath.Ext(input)) + "_noppler" + ext(input)
 }
 
 func ext(path string) string {
-	e := filepath.Ext(path)
-	if e == "" {
-		return ".mp4"
-	}
-	return e
-}
-
-func copyFile(src, dst string) error {
-	in, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o640)
-	if err != nil {
-		return err
-	}
-	defer out.Close()
-	if _, err := io.Copy(out, in); err != nil {
-		return err
-	}
-	return out.Close()
+	return cmp.Or(filepath.Ext(path), ".mp4")
 }

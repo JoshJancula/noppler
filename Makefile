@@ -22,8 +22,12 @@ test:
 test-quick:
 	go test -short ./...
 
+# PATH, then GOPATH/bin, then the Dockerfile's pinned version through go run.
+GOLANGCI_LINT ?= $(or $(shell command -v golangci-lint),$(wildcard $(shell go env GOPATH)/bin/golangci-lint),\
+	go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(shell sed -n 's/.*golangci-lint:\(v[0-9.]*\).*/\1/p' Dockerfile))
+
 lint:
-	golangci-lint run ./cmd/... ./internal/...
+	$(GOLANGCI_LINT) run ./cmd/... ./internal/...
 
 install: build
 	mkdir -p "$(INSTALL_DIR)"

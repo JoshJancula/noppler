@@ -2,8 +2,10 @@ package scrub
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/binary"
 	"fmt"
+	"slices"
 )
 
 var (
@@ -87,15 +89,9 @@ func stripJPEG(in []byte, keepOrientation bool) ([]byte, []Finding, error) {
 			case bytes.HasPrefix(payload, exifID):
 				info := parseExif(payload[len(exifID):])
 				findings = append(findings, info.findings...)
-				if info.orientation != 0 {
-					orientation = info.orientation
-				}
+				orientation = cmp.Or(info.orientation, orientation)
 			case bytes.HasPrefix(payload, xmpID):
-				fs := xmpFindings("xmp", payload[len(xmpID):])
-				if fs == nil {
-					fs = []Finding{{Container: "xmp", Category: CatOther, Detail: "XMP packet"}}
-				}
-				findings = append(findings, fs...)
+				findings = append(findings, xmpPacketFindings(payload[len(xmpID):])...)
 			case bytes.HasPrefix(payload, xmpExtID):
 				findings = append(findings, xmpFindings("xmp", payload)...)
 				findings = append(findings, Finding{Container: "xmp", Category: CatOther, Detail: "extended XMP"})
@@ -180,10 +176,5 @@ func jpegExifSegment(tiff []byte) []byte {
 }
 
 func allZero(b []byte) bool {
-	for _, c := range b {
-		if c != 0 {
-			return false
-		}
-	}
-	return true
+	return !slices.ContainsFunc(b, func(c byte) bool { return c != 0 })
 }

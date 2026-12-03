@@ -2,6 +2,7 @@ package scrub
 
 import (
 	"bytes"
+	"cmp"
 	"compress/zlib"
 	"encoding/binary"
 	"fmt"
@@ -73,9 +74,7 @@ func stripPNG(in []byte, keepOrientation bool) ([]byte, []Finding, error) {
 		case "eXIf":
 			info := parseExif(data)
 			findings = append(findings, info.findings...)
-			if info.orientation != 0 {
-				orientation = info.orientation
-			}
+			orientation = cmp.Or(info.orientation, orientation)
 		case "tIME":
 			f := Finding{Container: "png", Category: CatTime, Detail: "modified time"}
 			if len(data) == 7 {

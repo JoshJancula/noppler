@@ -316,12 +316,6 @@ func geomRange(lo, hi float64, n int) []float64 {
 // explains the trace best beyond a straight drift, and accepts it when that
 // gain is clear and the pass bends enough to count.
 func fitRidge(r ridge, frameSec float64) (dopGuess, bool) {
-	gs, f := fitRidgeF(r, frameSec)
-	return gs, f >= ridgeMinF
-}
-
-// fitRidgeF is fitRidge's best fit and its F ratio.
-func fitRidgeF(r ridge, frameSec float64) (dopGuess, float64) {
 	n := len(r.t)
 	// Closest approach is where the trace falls fastest: candidates within
 	// 2 s of the steepest smoothed slope.
@@ -333,7 +327,7 @@ func fitRidgeF(r ridge, frameSec float64) (dopGuess, float64) {
 		}
 	}
 	if at < 0 {
-		return dopGuess{}, 0
+		return dopGuess{}, false
 	}
 	side := int(ridgeSideSec / frameSec)
 	quant := dopLogStep * dopLogStep / 12
@@ -368,7 +362,7 @@ func fitRidgeF(r ridge, frameSec float64) (dopGuess, float64) {
 			}
 		}
 	}
-	return best, bestF
+	return best, bestF >= ridgeMinF
 }
 
 // lineFit fits y - ln doppler(t) with c + drift*(t-t0) and returns the drift

@@ -3,7 +3,7 @@ package dsp
 import (
 	"fmt"
 	"math"
-	"sort"
+	"slices"
 )
 
 // DestroyStrategy selects how low-band continuity is broken.
@@ -156,15 +156,9 @@ func Destroy(in PCM, opt DestroyOptions) (PCM, error) {
 	fftSize, hop := stftGeometry(opt.FFTSize, opt.Hop)
 	rate := in.SampleRate
 	n := in.frames()
-	loBin := freqToBin(opt.LowHz, fftSize, rate)
-	hiBin := freqToBin(opt.HighHz, fftSize, rate)
-	if loBin < 1 {
-		loBin = 1
-	}
 	nbins := fftSize/2 + 1
-	if hiBin >= nbins-1 {
-		hiBin = nbins - 2
-	}
+	loBin := max(1, freqToBin(opt.LowHz, fftSize, rate))
+	hiBin := min(nbins-2, freqToBin(opt.HighHz, fftSize, rate))
 	if hiBin < loBin {
 		return PCM{}, fmt.Errorf("dsp: band is outside the representable range")
 	}
@@ -190,8 +184,7 @@ func Destroy(in PCM, opt DestroyOptions) (PCM, error) {
 	// path.
 	var wobble *wobblePath
 	if opt.Wobble {
-		w := newWobblePath(master.sub(), opt.WobblePercent)
-		wobble = &w
+		wobble = newWobblePath(master.sub(), opt.WobblePercent)
 	}
 	process := func(c int, rng source) {
 		// Each consumer draws from its own stream. Shared, the warp path and the
@@ -367,13 +360,8 @@ func Destroy(in PCM, opt DestroyOptions) (PCM, error) {
 	if opt.Decoy {
 		extractChannel(out, 0, src)
 		lo := freqToBin(opt.LowHz, fftSize, rate)
-		floor := decoyFloor{bedLevels(src, fftSize, hop, lo, freqToBin(top, fftSize, rate), 0.5), lo, fftSize, rate}
-		decoy := decoys(decoyRNG, n, rate, opt.LowHz, top, floor, removedLike(rounds))
-		for c := range chans {
-			for i, d := range decoy {
-				out.Samples[i*in.Channels+c] += d
-			}
-		}
+		floor := decoyFloor{quantileLevels(src, fftSize, hop, lo, freqToBin(top, fftSize, rate), 0.5), lo, fftSize, rate}
+		addAll(out, decoys(decoyRNG, n, rate, opt.LowHz, top, floor, removedLike(rounds)))
 	}
 	if opt.Downmix {
 		copyFirstChannel(out)
@@ -385,12 +373,7 @@ func Destroy(in PCM, opt DestroyOptions) (PCM, error) {
 // the nearer bin's phase (linear interpolation of complex values would cancel
 // across a phase step).
 func warped(spec []complex128, src float64, nbins int) complex128 {
-	if src < 1 {
-		src = 1
-	}
-	if src > float64(nbins-2) {
-		src = float64(nbins - 2)
-	}
+	src = min(max(src, 1), float64(nbins-2))
 	i0 := int(math.Floor(src))
 	frac := src - float64(i0)
 	a, b := spec[i0], spec[i0+1]
@@ -413,9 +396,7 @@ func bandShape(loBin, hiBin, fftSize, rate int) []float64 {
 	for i := range s {
 		s[i] = 1 / math.Sqrt(math.Max(binFreq(loBin+i, fftSize, rate), 1))
 	}
-	tmp := append([]float64(nil), s...)
-	sort.Float64s(tmp)
-	med := tmp[len(tmp)/2]
+	med := median(slices.Clone(s))
 	for i := range s {
 		s[i] /= med
 	}
@@ -443,8 +424,7 @@ func ambientShape(mags []float32, frames, width, loBin, hiBin, fftSize, rate int
 		if len(row) < width/2 {
 			continue
 		}
-		sort.Float64s(row)
-		med := row[len(row)/2]
+		med := median(row)
 		for i, m := range mags[f*width : (f+1)*width] {
 			if !math.IsNaN(float64(m)) && m > 0 {
 				cols[i] = append(cols[i], math.Log(float64(m)/med))
@@ -456,15 +436,13 @@ func ambientShape(mags []float32, frames, width, loBin, hiBin, fftSize, rate int
 		if len(c) < ambientShapeMinFrames {
 			return bandShape(loBin, hiBin, fftSize, rate)
 		}
-		sort.Float64s(c)
-		lg[i] = c[len(c)/2]
+		lg[i] = median(c)
 	}
 	sm := make([]float64, width)
 	win := make([]float64, 0, 5)
 	for i := range lg {
 		win = append(win[:0], lg[max(0, i-2):min(width, i+3)]...)
-		sort.Float64s(win)
-		sm[i] = win[len(win)/2]
+		sm[i] = median(win)
 	}
 	out := make([]float64, width)
 	for i := range sm {
@@ -475,9 +453,7 @@ func ambientShape(mags []float32, frames, width, loBin, hiBin, fftSize, rate int
 		}
 		out[i] = math.Exp(a / float64(hi-lo))
 	}
-	tmp := append([]float64(nil), out...)
-	sort.Float64s(tmp)
-	med := tmp[len(tmp)/2]
+	med := median(slices.Clone(out))
 	for i := range out {
 		out[i] /= med
 	}
@@ -537,15 +513,12 @@ func replacementLevels(src []float64, fftSize, hop, rate, loBin, hiBin int, tm *
 			}
 			continue
 		}
-		sort.Float64s(buf)
-		lv[f] = buf[len(buf)/2]
+		lv[f] = median(buf)
 	}
 	if frames == 0 {
 		return lv, 0, shape, mags
 	}
-	sorted := append([]float64(nil), lv...)
-	sort.Float64s(sorted)
-	global := sorted[len(sorted)/2]
+	global := median(slices.Clone(lv))
 
 	alpha := 1 - math.Exp(-float64(hop)/(envelopeSeconds*float64(rate)))
 	fwd := make([]float64, frames)

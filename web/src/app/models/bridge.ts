@@ -1,17 +1,4 @@
 /** Wails returns exported Go field names on bound structs. */
-export interface DoctorReport {
-  OK: boolean;
-  Mode: string;
-  Image?: string;
-  DockerOK: boolean;
-  ImageOK: boolean;
-  FFmpegOK: boolean;
-  FFmpegVer?: string;
-  Notes?: string[];
-  LogDir?: string;
-  StateDir?: string;
-}
-
 export interface ProgressEvent {
   Stage: string;
   Percent: number;
@@ -256,32 +243,22 @@ export interface Bridge {
   RemoveFile: (index: number) => Promise<FileItem[]>;
   SelectFileOutput: (index: number, preferDoppler: boolean) => Promise<string>;
   ClearFileOutput: (index: number) => Promise<void>;
-  SelectInput: () => Promise<string>;
-  SelectOutput: (preferDoppler: boolean) => Promise<string>;
-  Process: (mode: string, strategy: string) => Promise<string>;
   Run: (req: RunRequest) => Promise<RunResult>;
-  RunFile: (index: number, req: RunRequest) => Promise<RunResult>;
   AnalyzePath: (path: string) => Promise<AnalyzeResult>;
   PreviewMedia: (path: string) => Promise<MediaPreview>;
-  SelectScrubInputs: () => Promise<string[]>;
-  Scrub: (inspectOnly: boolean, dropOrientation: boolean) => Promise<ScrubResult[]>;
-  ScrubFile: (index: number, keepOrientation: boolean) => Promise<ScrubResult>;
   Cancel: () => Promise<void>;
   ListHistory: () => Promise<HistoryEntry[]>;
   ClearHistory: () => Promise<void>;
   DeleteHistory: (id: string) => Promise<void>;
   RevealPath: (path: string) => Promise<void>;
   ReuseInput: (path: string) => Promise<void>;
-  Doctor: () => Promise<DoctorReport>;
   ExportLogs: () => Promise<string>;
   ReadLogs: () => Promise<string>;
-  RevealLogDir: () => Promise<void>;
   GetLogPolicy: () => Promise<LogPolicy>;
   SetLogPolicy: (policy: Pick<LogPolicy, "RetainDays" | "MaxTotalMB">) => Promise<LogPolicy>;
   PurgeLogs: () => Promise<void>;
   GetVersion: () => Promise<string>;
   Platform: () => Promise<string>;
-  LogDir: () => Promise<string>;
 }
 
 export interface LogPolicy {

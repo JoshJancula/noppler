@@ -2,7 +2,6 @@ package dsp
 
 import (
 	"math"
-	"sort"
 )
 
 // Background texture for destroy's replaced band.
@@ -104,8 +103,7 @@ func newTexture(mags []float32, width int, level, shape []float64, usable func(f
 				}
 			}
 			if len(row) > 0 {
-				sort.Float64s(row)
-				t.floor[f] = row[len(row)/2]
+				t.floor[f] = median(row)
 			}
 		}
 	}
@@ -171,8 +169,7 @@ func textureEQ(mags []float32, width int, runs [][2]int, shape []float64) []floa
 			}
 		}
 		if len(col) > 0 {
-			sort.Float64s(col)
-			med[i] = col[len(col)/2]
+			med[i] = median(col)
 		}
 	}
 	ratio := make([]float64, 0, width)
@@ -185,8 +182,7 @@ func textureEQ(mags []float32, width int, runs [][2]int, shape []float64) []floa
 	if len(ratio) == 0 {
 		return eq
 	}
-	sort.Float64s(ratio)
-	k := ratio[len(ratio)/2]
+	k := median(ratio)
 	for i, m := range med {
 		if m > 0 {
 			eq[i] = math.Min(math.Max(k*shape[i]/m, 0.25), 4)

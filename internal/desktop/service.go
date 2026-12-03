@@ -1,7 +1,10 @@
-// Package desktop exposes the Wails-bound Service adapter.
+// Package desktop exposes the Wails-bound Service adapter. Each exported
+// Service method is a call the Angular UI can make. Paths come only from
+// native dialogs, and progress goes back to the UI through Events.
 package desktop
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -9,15 +12,14 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/JoshJancula/noppler/internal/applog"
 	"github.com/JoshJancula/noppler/internal/dsp"
-	"github.com/JoshJancula/noppler/internal/ffmpeg"
 	"github.com/JoshJancula/noppler/internal/history"
-	"github.com/JoshJancula/noppler/internal/i18n"
 	"github.com/JoshJancula/noppler/internal/paths"
 	"github.com/JoshJancula/noppler/internal/pipeline"
 	"github.com/JoshJancula/noppler/internal/scrub"
@@ -25,7 +27,6 @@ import (
 
 // Dialogs are native host dialogs. Paths must not be invented by JavaScript.
 type Dialogs interface {
-	OpenMedia(ctx context.Context) (string, error)
 	OpenScrubFiles(ctx context.Context) ([]string, error)
 	SaveMedia(ctx context.Context, defaultName string) (string, error)
 	SaveLogs(ctx context.Context, defaultName string) (string, error)
@@ -62,7 +63,6 @@ type FileItemDTO struct {
 
 // Service is bound to the Angular bridge.
 type Service struct {
-	home string
 	deps Dependencies
 	hist *history.Store
 
@@ -79,7 +79,7 @@ type Service struct {
 }
 
 // New constructs a Service.
-func New(home string, deps Dependencies) *Service {
+func New(deps Dependencies) *Service {
 	if deps.Getenv == nil {
 		deps.Getenv = os.Getenv
 	}
@@ -90,7 +90,7 @@ func New(home string, deps Dependencies) *Service {
 	if hist == nil {
 		hist = history.New(history.DefaultPath(paths.StateDir(deps.Getenv, "")))
 	}
-	return &Service{home: home, deps: deps, hist: hist}
+	return &Service{deps: deps, hist: hist}
 }
 
 func (s *Service) ctx() context.Context {
@@ -100,14 +100,9 @@ func (s *Service) ctx() context.Context {
 	return context.Background()
 }
 
-func (s *Service) lang() string { return "en" }
-
 // GetVersion returns the stamped build version.
 func (s *Service) GetVersion() string {
-	if s.deps.Version == "" {
-		return "dev"
-	}
-	return s.deps.Version
+	return cmp.Or(s.deps.Version, "dev")
 }
 
 // Platform returns GOOS/GOARCH for error relay.
@@ -119,14 +114,6 @@ func fileDTOs(items []fileItem) []FileItemDTO {
 	out := make([]FileItemDTO, len(items))
 	for i, it := range items {
 		out[i] = FileItemDTO{Input: it.input, Output: it.output}
-	}
-	return out
-}
-
-func inputsOf(items []fileItem) []string {
-	out := make([]string, len(items))
-	for i, it := range items {
-		out[i] = it.input
 	}
 	return out
 }
@@ -196,21 +183,6 @@ func (s *Service) RemoveFile(index int) ([]FileItemDTO, error) {
 	return fileDTOs(s.files), nil
 }
 
-// SelectInput opens a native media picker and remembers the path (single file).
-func (s *Service) SelectInput() (string, error) {
-	if s.deps.Dialogs == nil {
-		return "", fmt.Errorf("dialogs unavailable")
-	}
-	path, err := s.deps.Dialogs.OpenMedia(s.ctx())
-	if err != nil || path == "" {
-		return path, err
-	}
-	s.mu.Lock()
-	s.files = []fileItem{{input: path}}
-	s.mu.Unlock()
-	return path, nil
-}
-
 // SelectFileOutput opens a save dialog for one remembered file's output.
 // When preferDoppler is true the default name uses _noppler; otherwise _clean.
 func (s *Service) SelectFileOutput(index int, preferDoppler bool) (string, error) {
@@ -228,11 +200,7 @@ func (s *Service) SelectFileOutput(index int, preferDoppler bool) (string, error
 	if preferDoppler {
 		suffix = "_noppler"
 	}
-	def := "output" + suffix + ".mp4"
-	if in != "" {
-		ext := filepath.Ext(in)
-		def = strings.TrimSuffix(filepath.Base(in), ext) + suffix + ext
-	}
+	def := paths.WithSuffix(filepath.Base(cmp.Or(in, "output.mp4")), suffix)
 	path, err := s.deps.Dialogs.SaveMedia(s.ctx(), def)
 	if err != nil || path == "" {
 		return path, err
@@ -254,11 +222,6 @@ func (s *Service) ClearFileOutput(index int) error {
 	}
 	s.files[index].output = ""
 	return nil
-}
-
-// SelectOutput opens a save dialog for the first file (legacy bridge).
-func (s *Service) SelectOutput(preferDoppler bool) (string, error) {
-	return s.SelectFileOutput(0, preferDoppler)
 }
 
 // RunRequest configures a combined desktop run.
@@ -314,18 +277,6 @@ func (s *Service) Run(req RunRequest) (RunResultDTO, error) {
 	items := append([]fileItem(nil), s.files...)
 	s.mu.Unlock()
 	return s.runItems(req, items)
-}
-
-// RunFile runs actions on one remembered file by index.
-func (s *Service) RunFile(index int, req RunRequest) (RunResultDTO, error) {
-	s.mu.Lock()
-	if index < 0 || index >= len(s.files) {
-		s.mu.Unlock()
-		return RunResultDTO{}, fmt.Errorf("file index out of range")
-	}
-	item := s.files[index]
-	s.mu.Unlock()
-	return s.runItems(req, []fileItem{item})
 }
 
 // begin marks the service busy and returns a cancellable context and the
@@ -419,14 +370,15 @@ func (s *Service) runItems(req RunRequest, items []fileItem) (RunResultDTO, erro
 func (s *Service) runDopplerBatch(ctx context.Context, items []fileItem, req RunRequest, dto RunResultDTO, withScrub, dropOrientation bool) (RunResultDTO, error) {
 	n := len(items)
 	overall := progressSpan{0, 100}
-	var comparisons []AnalyzeCompareDTO
-	var scrubResults []ScrubResultDTO
 	var firstErr error
+	keep := func(err error) {
+		if firstErr == nil {
+			firstErr = err
+		}
+	}
 
 	for i, it := range items {
 		if err := ctx.Err(); err != nil {
-			dto.Comparisons = comparisons
-			dto.ScrubResults = scrubResults
 			return dto, err
 		}
 		fileSpan := overall.slice(i, n)
@@ -439,79 +391,46 @@ func (s *Service) runDopplerBatch(ctx context.Context, items []fileItem, req Run
 		if fileReq.ReplaceOriginal {
 			out = it.input
 		}
-
-		var (
-			path string
-			err  error
-		)
+		// Analyze before, process (and scrub), analyze after.
+		spans := [3]progressSpan{fileSpan.pct(0, 20), fileSpan.pct(20, 75), fileSpan.pct(75, 100)}
 		if withScrub {
-			before, aerr := s.analyzeBefore(ctx, it.input, fileSpan.pct(0, 15), label)
-			if aerr != nil {
-				if firstErr == nil {
-					firstErr = aerr
-				}
-				continue
-			}
-			var scrubDTO ScrubResultDTO
-			path, scrubDTO, err = s.processThenScrub(ctx, it.input, out, fileReq, dropOrientation, fileSpan.pct(15, 70), fileSpan.pct(70, 80), label)
-			if scrubDTO.Input != "" || scrubDTO.Error != "" {
-				scrubResults = append(scrubResults, scrubDTO)
-			}
-			if err != nil {
-				if ctx.Err() != nil {
-					dto.Comparisons = comparisons
-					dto.ScrubResults = scrubResults
-					return dto, ctx.Err()
-				}
-				if firstErr == nil {
-					firstErr = err
-				}
-				continue
-			}
-			comps, cerr := s.analyzeAfter(ctx, it.input, path, before, fileSpan.pct(80, 100), label)
-			if cerr != nil {
-				if firstErr == nil {
-					firstErr = cerr
-				}
-				continue
-			}
-			comparisons = append(comparisons, comps...)
-		} else {
-			before, aerr := s.analyzeBefore(ctx, it.input, fileSpan.pct(0, 20), label)
-			if aerr != nil {
-				if firstErr == nil {
-					firstErr = aerr
-				}
-				continue
-			}
-			path, err = s.processOne(ctx, it.input, out, fileReq, fileSpan.pct(20, 75), label)
-			if err != nil {
-				if ctx.Err() != nil {
-					dto.Comparisons = comparisons
-					return dto, ctx.Err()
-				}
-				if firstErr == nil {
-					firstErr = err
-				}
-				continue
-			}
-			comps, cerr := s.analyzeAfter(ctx, it.input, path, before, fileSpan.pct(75, 100), label)
-			if cerr != nil {
-				if firstErr == nil {
-					firstErr = cerr
-				}
-				continue
-			}
-			comparisons = append(comparisons, comps...)
+			spans = [3]progressSpan{fileSpan.pct(0, 15), fileSpan.pct(15, 70), fileSpan.pct(80, 100)}
 		}
+
+		before, err := s.analyzeBefore(ctx, it.input, spans[0], label)
+		if err != nil {
+			keep(err)
+			continue
+		}
+		var path string
+		if withScrub {
+			var scrubDTO ScrubResultDTO
+			path, scrubDTO, err = s.processThenScrub(ctx, it.input, out, fileReq, dropOrientation, spans[1], fileSpan.pct(70, 80), label)
+			if scrubDTO.Input != "" || scrubDTO.Error != "" {
+				dto.ScrubResults = append(dto.ScrubResults, scrubDTO)
+			}
+		} else {
+			path, err = s.processOne(ctx, it.input, out, fileReq, spans[1], label)
+		}
+		if err != nil {
+			if ctx.Err() != nil {
+				return dto, ctx.Err()
+			}
+			keep(err)
+			continue
+		}
+		comps, err := s.analyzeAfter(ctx, it.input, path, before, spans[2], label)
+		if err != nil {
+			keep(err)
+			continue
+		}
+		dto.Comparisons = append(dto.Comparisons, comps...)
 	}
 
-	dto.Comparisons = comparisons
-	dto.ScrubResults = scrubResults
-	if len(comparisons) == 1 {
-		dto.Output = comparisons[0].Output
-	} else if len(scrubResults) == 1 && scrubResults[0].Output != "" {
-		dto.Output = scrubResults[0].Output
+	if len(dto.Comparisons) == 1 {
+		dto.Output = dto.Comparisons[0].Output
+	} else if len(dto.ScrubResults) == 1 && dto.ScrubResults[0].Output != "" {
+		dto.Output = dto.ScrubResults[0].Output
 	}
 	s.emitMapped(overall, pipeline.Progress{Stage: "done", Percent: 100})
 	return dto, firstErr
@@ -525,10 +444,8 @@ func validateRun(req RunRequest, items []fileItem) error {
 		if req.Scrub || req.Doppler {
 			return fmt.Errorf("analyze only combines with check, not with actions that write files")
 		}
-		for _, it := range items {
-			if isMediaPath(it.input) {
-				return nil
-			}
+		if slices.ContainsFunc(items, func(it fileItem) bool { return isMediaPath(it.input) }) {
+			return nil
 		}
 		return fmt.Errorf("analyze works on video and audio files only")
 	}
@@ -545,23 +462,11 @@ func validateRun(req RunRequest, items []fileItem) error {
 		if req.Strength < 0 || req.Strength > 1 {
 			return fmt.Errorf("strength must be between 0 and 1")
 		}
-		for _, it := range items {
-			if !isMediaPath(it.input) {
-				return fmt.Errorf("anti-doppler requires video or audio files only")
-			}
+		if slices.ContainsFunc(items, func(it fileItem) bool { return !isMediaPath(it.input) }) {
+			return fmt.Errorf("anti-doppler requires video or audio files only")
 		}
 	}
 	return nil
-}
-
-func isMediaPath(path string) bool {
-	switch strings.ToLower(filepath.Ext(path)) {
-	case ".mp4", ".m4v", ".mov", ".mkv", ".webm", ".avi",
-		".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".aiff", ".aif":
-		return true
-	default:
-		return false
-	}
 }
 
 func parseProcessMode(mode, strategy string) (pipeline.Mode, dsp.DestroyStrategy, error) {
@@ -607,17 +512,6 @@ func (s *Service) dopplerOptions(req RunRequest, in, out string, sp progressSpan
 	return opt, nil
 }
 
-func defaultSibling(path, suffix string) string {
-	ext := filepath.Ext(path)
-	return paths.Unused(strings.TrimSuffix(path, ext) + suffix + ext)
-}
-
-// Process runs the pipeline on the first remembered file (legacy bridge).
-func (s *Service) Process(mode, strategy string) (string, error) {
-	res, err := s.Run(RunRequest{Doppler: true, Mode: mode, Strategy: strategy, KeepOrientation: true, Mono: true})
-	return res.Output, err
-}
-
 // Cancel aborts an in-flight Process.
 func (s *Service) Cancel() {
 	s.mu.Lock()
@@ -655,16 +549,8 @@ func (s *Service) ListHistory() ([]HistoryEntryDTO, error) {
 	}
 	out := make([]HistoryEntryDTO, 0, len(entries))
 	for _, e := range entries {
-		action := e.Action
-		if action == "" {
-			action = history.ActionDoppler
-		}
-		out = append(out, HistoryEntryDTO{
-			ID: e.ID, Input: e.Input, Output: e.Output, Action: action,
-			Mode: e.Mode, Strategy: e.Strategy, Kind: e.Kind,
-			FinishedAt: e.FinishedAt, DurationMs: e.DurationMs,
-			Items: e.Items, Location: e.Location, Device: e.Device, Time: e.Time, Other: e.Other,
-		})
+		e.Action = cmp.Or(e.Action, history.ActionDoppler)
+		out = append(out, HistoryEntryDTO(e))
 	}
 	return out, nil
 }
@@ -701,33 +587,6 @@ func (s *Service) ReuseInput(path string) error {
 	return nil
 }
 
-// DoctorReportDTO is returned to the UI. Fields carry no json tags on purpose:
-// Wails serializes with encoding/json, and the TypeScript models use the Go
-// field names.
-type DoctorReportDTO struct {
-	OK        bool
-	Mode      string
-	Image     string
-	DockerOK  bool
-	ImageOK   bool
-	FFmpegOK  bool
-	FFmpegVer string
-	Notes     []string
-	LogDir    string
-	StateDir  string
-}
-
-// Doctor runs readiness checks.
-func (s *Service) Doctor() (DoctorReportDTO, error) {
-	r := ffmpeg.DefaultDoctor(s.ctx(), s.deps.Getenv)
-	return DoctorReportDTO{
-		OK: r.OK, Mode: r.Mode, Image: r.Image,
-		DockerOK: r.DockerOK, ImageOK: r.ImageOK, FFmpegOK: r.FFmpegOK,
-		FFmpegVer: r.FFmpegVer, Notes: r.Notes,
-		LogDir: paths.LogDir(s.deps.Getenv, ""), StateDir: paths.StateDir(s.deps.Getenv, ""),
-	}, nil
-}
-
 // ExportLogs writes a zip via a native save dialog.
 func (s *Service) ExportLogs() (string, error) {
 	if s.deps.Dialogs == nil {
@@ -741,15 +600,6 @@ func (s *Service) ExportLogs() (string, error) {
 		return "", err
 	}
 	return dest, nil
-}
-
-// RevealLogDir opens the log directory in the system file manager.
-func (s *Service) RevealLogDir() error {
-	dir := paths.LogDir(s.deps.Getenv, "")
-	if err := os.MkdirAll(dir, 0o750); err != nil {
-		return err
-	}
-	return s.deps.OpenPath(dir)
 }
 
 // ReadLogs returns the tail of the active log for in-app viewing.
@@ -810,16 +660,6 @@ func (s *Service) PurgeLogs() error {
 	return nil
 }
 
-// LogDir returns the log directory path.
-func (s *Service) LogDir() string {
-	return paths.LogDir(s.deps.Getenv, "")
-}
-
-// T exposes a locale string for native dialogs.
-func (s *Service) T(key string) string {
-	return i18n.T(s.lang(), key, nil)
-}
-
 func openPath(path string) error {
 	var cmd *exec.Cmd
 	switch runtime.GOOS {
@@ -856,77 +696,6 @@ type ScrubResultDTO struct {
 	HasLocation bool
 	Verified    bool
 	Error       string
-}
-
-// SelectScrubInputs is an alias for SelectFiles inputs only (legacy bridge name).
-func (s *Service) SelectScrubInputs() ([]string, error) {
-	items, err := s.SelectFiles()
-	if err != nil {
-		return nil, err
-	}
-	return inputsOf(dtoToItems(items)), nil
-}
-
-func dtoToItems(dtos []FileItemDTO) []fileItem {
-	items := make([]fileItem, len(dtos))
-	for i, d := range dtos {
-		items[i] = fileItem{input: d.Input, output: d.Output}
-	}
-	return items
-}
-
-// Scrub inspects or cleans the remembered files (legacy bridge).
-func (s *Service) Scrub(inspectOnly, dropOrientation bool) ([]ScrubResultDTO, error) {
-	res, err := s.Run(RunRequest{
-		Inspect:         inspectOnly,
-		Scrub:           !inspectOnly,
-		KeepOrientation: !dropOrientation,
-	})
-	return res.ScrubResults, err
-}
-
-// ScrubFile cleans one remembered file by index and returns its result.
-func (s *Service) ScrubFile(index int, keepOrientation bool) (ScrubResultDTO, error) {
-	s.mu.Lock()
-	if s.busy {
-		s.mu.Unlock()
-		return ScrubResultDTO{}, fmt.Errorf("already processing")
-	}
-	if index < 0 || index >= len(s.files) {
-		s.mu.Unlock()
-		return ScrubResultDTO{}, fmt.Errorf("file index out of range")
-	}
-	item := s.files[index]
-	s.busy = true
-	ctx, cancel := context.WithCancel(s.ctx())
-	s.cancel = cancel
-	s.mu.Unlock()
-	defer func() {
-		s.mu.Lock()
-		s.busy = false
-		s.cancel = nil
-		s.mu.Unlock()
-		cancel()
-	}()
-
-	s.emitMapped(progressSpan{0, 100}, pipeline.Progress{
-		Stage: "scrub", Percent: 0, Message: filepath.Base(item.input),
-	})
-	opt := scrub.Options{
-		Input:           item.input,
-		DropOrientation: !keepOrientation,
-		Logger:          slog.Default(),
-	}
-	if item.output != "" {
-		opt.Output = item.output
-	}
-	res, err := scrub.Run(ctx, opt)
-	dto := scrubToDTO(item.input, res, err)
-	if err == nil {
-		s.recordScrubHistory([]ScrubResultDTO{dto}, history.ActionScrub)
-	}
-	s.emitMapped(progressSpan{0, 100}, pipeline.Progress{Stage: "done", Percent: 100})
-	return dto, err
 }
 
 func (s *Service) scrubFiles(ctx context.Context, items []fileItem, inspectOnly, dropOrientation bool, req RunRequest, sp progressSpan) ([]ScrubResultDTO, error) {
@@ -1038,11 +807,11 @@ func fileKind(path, format string) string {
 	switch strings.ToLower(filepath.Ext(path)) {
 	case ".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif", ".avif":
 		return "image"
-	case ".wav", ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".aiff", ".aif":
-		return "audio"
-	default:
-		return "video"
 	}
+	if strings.HasPrefix(mediaType(path), "audio/") {
+		return "audio"
+	}
+	return "video"
 }
 
 func (s *Service) processOne(ctx context.Context, in, out string, req RunRequest, sp progressSpan, label string) (string, error) {
@@ -1054,17 +823,13 @@ func (s *Service) processOne(ctx context.Context, in, out string, req RunRequest
 	if err != nil {
 		return "", err
 	}
-	kind := "audio"
-	if res.Info.HasVideo {
-		kind = "video"
-	}
 	_ = s.hist.Add(history.Entry{
 		Input:      in,
 		Output:     res.Output,
 		Action:     history.ActionDoppler,
 		Mode:       string(opt.Mode),
 		Strategy:   string(opt.Strategy),
-		Kind:       kind,
+		Kind:       mediaKind(res.Info),
 		DurationMs: res.Duration.Milliseconds(),
 	})
 	return res.Output, nil
@@ -1075,12 +840,7 @@ func (s *Service) processThenScrub(ctx context.Context, in, out string, req RunR
 		return "", ScrubResultDTO{}, err
 	}
 	replace := req.ReplaceOriginal
-	if replace {
-		out = in
-	} else if out == "" {
-		out = defaultSibling(in, "_noppler")
-	}
-	outAbs, err := filepath.Abs(out)
+	outAbs, err := filepath.Abs(cmp.Or(out, paths.WithSuffix(in, "_noppler")))
 	if err != nil {
 		return "", ScrubResultDTO{}, err
 	}
@@ -1113,12 +873,8 @@ func (s *Service) processThenScrub(ctx context.Context, in, out string, req RunR
 		return "", ScrubResultDTO{}, err
 	}
 
-	scrubMsg := label
-	if scrubMsg == "" {
-		scrubMsg = filepath.Base(outAbs)
-	}
 	s.emitMapped(scrubSpan, pipeline.Progress{
-		Stage: "scrub", Percent: 0, Message: scrubMsg,
+		Stage: "scrub", Percent: 0, Message: cmp.Or(label, filepath.Base(outAbs)),
 	})
 	scrubRes, scrubErr := scrub.Run(ctx, scrub.Options{
 		Input:           tmp,
@@ -1132,16 +888,9 @@ func (s *Service) processThenScrub(ctx context.Context, in, out string, req RunR
 	if scrubErr != nil {
 		return "", dto, scrubErr
 	}
-	written := scrubRes.Output
-	if written == "" {
-		written = outAbs
-	}
+	written := cmp.Or(scrubRes.Output, outAbs)
 	dto.Output = written
 
-	kind := "audio"
-	if res.Info.HasVideo {
-		kind = "video"
-	}
 	items, location, device, timeN, other := scrubSummaryCounts(dto)
 	_ = s.hist.Add(history.Entry{
 		Input:      in,
@@ -1149,7 +898,7 @@ func (s *Service) processThenScrub(ctx context.Context, in, out string, req RunR
 		Action:     history.ActionBoth,
 		Mode:       string(opt.Mode),
 		Strategy:   string(opt.Strategy),
-		Kind:       kind,
+		Kind:       mediaKind(res.Info),
 		DurationMs: time.Since(start).Milliseconds(),
 		Items:      items,
 		Location:   location,

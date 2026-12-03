@@ -19,7 +19,7 @@ import (
 func newAnalyzeService(t *testing.T) (*Service, *history.Store) {
 	t.Helper()
 	hist := history.New(filepath.Join(t.TempDir(), "history.json"))
-	s := New(t.TempDir(), Dependencies{Events: &fakeEvents{}, Getenv: os.Getenv, History: hist})
+	s := New(Dependencies{Events: &fakeEvents{}, Getenv: os.Getenv, History: hist})
 	s.analyze = func(_ context.Context, opt pipeline.AnalyzeOptions) (pipeline.AnalyzeResult, error) {
 		if strings.Contains(opt.Input, "broken") {
 			return pipeline.AnalyzeResult{}, errors.New("no audio stream")
@@ -40,10 +40,7 @@ func newAnalyzeService(t *testing.T) (*Service, *history.Store) {
 
 func touch(t *testing.T, name string) string {
 	t.Helper()
-	p := filepath.Join(t.TempDir(), name)
-	if err := os.WriteFile(p, []byte("x"), 0o640); err != nil {
-		t.Fatal(err)
-	}
+	p := writeFile(t, filepath.Join(t.TempDir(), name), []byte("x"))
 	return p
 }
 
@@ -209,9 +206,7 @@ func TestAntiDopplerRunBatch(t *testing.T) {
 	outA := filepath.Join(dir, "a_noppler.mov")
 	outB := filepath.Join(dir, "b_noppler.mov")
 	for _, p := range []string{a, b} {
-		if err := os.WriteFile(p, []byte("x"), 0o640); err != nil {
-			t.Fatal(err)
-		}
+		writeFile(t, p, []byte("x"))
 	}
 	var processed []string
 	s.analyze = func(ctx context.Context, opt pipeline.AnalyzeOptions) (pipeline.AnalyzeResult, error) {

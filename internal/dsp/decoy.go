@@ -40,7 +40,7 @@ var decoyKinds = []decoyKind{
 	{f0Lo: 12, f0Hi: 24, kLo: 15, kHi: 30, vLo: 20, vHi: 60, dLo: 60, dHi: 400, tilt: 0.93}, // helicopter
 }
 
-// decoyFloor is the band's typical level (the median per bin, bedLevels
+// decoyFloor is the band's typical level (the median per bin, quantileLevels
 // over bins lo.. of an fftSize window) as the amplitude of a sinusoid
 // standing at it: real passes are judged against it.
 type decoyFloor struct {

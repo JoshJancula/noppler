@@ -1,9 +1,13 @@
 package paths
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
+	"testing/iotest"
 )
 
 func TestStateDirEnvOverride(t *testing.T) {
@@ -65,5 +69,30 @@ func TestUnused(t *testing.T) {
 	want = filepath.Join(dir, "clip_noppler-2.mov")
 	if got != want {
 		t.Fatalf("got %q want %q", got, want)
+	}
+}
+
+func TestWriteAtomic(t *testing.T) {
+	dest := filepath.Join(t.TempDir(), "sub", "out.bin")
+	for _, body := range []string{"old", "new"} {
+		if err := WriteAtomic(dest, 0o640, strings.NewReader(body)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	st, err := os.Stat(dest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" && st.Mode().Perm() != 0o640 {
+		t.Fatalf("mode %v", st.Mode())
+	}
+	if err := WriteAtomic(dest, 0o640, iotest.ErrReader(errors.New("boom"))); err == nil {
+		t.Fatal("expected the failed write to fail")
+	}
+	if b, _ := os.ReadFile(dest); string(b) != "new" {
+		t.Fatalf("content %q, want the last good write", b)
+	}
+	if entries, _ := os.ReadDir(filepath.Dir(dest)); len(entries) != 1 {
+		t.Fatalf("temp file left behind: %v", entries)
 	}
 }

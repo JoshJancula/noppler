@@ -10,6 +10,8 @@ file when you add, move, or consolidate shared code.
 |------|-----|-------|
 | Config, state, or log directory | `internal/paths`: `ConfigDir`, `StateDir`, `LogDir` | Take `getenv` / `goos` parameters so tests need no globals. |
 | Non-clobbering output name (`-1`, `-2` suffix) | `paths.Unused(path)` | |
+| Output path for a run (`_suffix` sibling, replace, same-path check) | `paths.WithSuffix`, `paths.Output` | |
+| Atomic file write, staging copy | `paths.WriteAtomic`, `paths.CopyFile` | Temp file beside the destination, chmod, Windows rename fallback. |
 | Logger setup, log files, export, retention | `internal/applog` | Configure `slog` only here; pass loggers in. |
 | Go-facing translated strings | `internal/i18n` (`T()`) | Canonical locale JSON is shared with the UI; run `make sync-locales`. |
 | ffmpeg or Docker probe, extract, remux | `internal/ffmpeg` | Never `exec` ffmpeg or docker anywhere else. |
@@ -17,13 +19,11 @@ file when you add, move, or consolidate shared code.
 | DSP transforms | `internal/dsp` | Pure Go. Never reimplemented in Angular. |
 | Metadata scrubbing | `internal/scrub` | |
 | Recent-runs persistence | `internal/history` | |
-| Atomic file write | `scrub.writeAtomic` (unexported) | It is the only robust version (unique temp name, chmod, close, Windows rename fallback). See known duplication. |
 | Wails-bound API surface | `internal/desktop` (`Service`) | UI calls go through this adapter only. |
 
 New shared Go code goes in the `internal/` package that owns the concept. If
-a second package needs a helper that is currently private (for example
-`writeAtomic`), move it to a small named package such as `internal/fsx` or
-`internal/atomicfile` and delete the private copies. Do not create
+a second package needs a helper that is currently private, move it to the
+package that owns the concept and delete the private copies. Do not create
 `internal/util`.
 
 ## Angular (`web/src/app`)
@@ -38,7 +38,6 @@ a second package needs a helper that is currently private (for example
 | Theme preference | `services/theme.service.ts` |
 | Chart maths | `components/audio-charts/chart-math.ts` |
 | Styles | `src/styles/_tokens.scss` (colours and spacing), `_mixins.scss`, `_buttons.scss`, `_forms.scss`, `_ui.scss` |
-| Test translations | `src/app/testing/en.json` |
 
 ## Repo rules that override the generic skills
 
@@ -52,7 +51,7 @@ a second package needs a helper that is currently private (for example
 ## Checks
 
 ```bash
-make lint                                   # golangci-lint run ./cmd/... ./internal/...
+make lint                                   # golangci-lint from PATH, GOPATH/bin, or go run at the Dockerfile pin
 make test-quick                             # go test -short ./...
 go test ./internal/<pkg>/...
 golangci-lint run -c "${TMPDIR:-/tmp}/dupl.yml" --issues-exit-code=0 ./cmd/... ./internal/...   # config in code-reuse/reference.md
@@ -65,12 +64,6 @@ cd web && npx jscpd@latest --min-tokens 50 --reporters console --ignore "**/test
 
 Recorded 2026-11-30. Remove an entry once it is fixed.
 
-- **Atomic writes:** `applog/policy.go` (`SavePolicy`) and
-  `history/history.go` (`writeLocked`) each hand-write `os.WriteFile(path +
-  ".tmp")` followed by `os.Rename`. The temp name is fixed, so concurrent
-  writers can collide. There is no fsync and no Windows rename fallback, which
-  `scrub.writeAtomic` already handles. Consolidate onto one shared atomic
-  writer.
 - `dupl` at threshold 100 reports no token clones. The duplication above is
   type 4 (same behaviour, different code), which only the search in `code-reuse`
   finds.

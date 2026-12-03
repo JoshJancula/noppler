@@ -14,9 +14,7 @@ import (
 func newRNG(seed int64) *rand.ChaCha8 {
 	var key [32]byte
 	if seed == 0 {
-		if _, err := crand.Read(key[:]); err != nil {
-			panic("dsp: crypto/rand unavailable: " + err.Error())
-		}
+		_, _ = crand.Read(key[:])
 	} else {
 		binary.LittleEndian.PutUint64(key[:], uint64(seed))
 	}
@@ -41,11 +39,7 @@ func (s source) signed() float64 { return s.float()*2 - 1 }
 
 // rayleigh returns a Rayleigh-distributed value with scale 1.
 func (s source) rayleigh() float64 {
-	u := s.float()
-	if u < 1e-12 {
-		u = 1e-12
-	}
-	return math.Sqrt(-2 * math.Log(u))
+	return math.Sqrt(-2 * math.Log(max(s.float(), 1e-12)))
 }
 
 // phasor returns a unit complex number with uniform random phase.

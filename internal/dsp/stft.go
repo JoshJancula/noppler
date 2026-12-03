@@ -2,19 +2,19 @@ package dsp
 
 import (
 	"math"
+	"math/bits"
+	"runtime"
+	"sync"
+	"sync/atomic"
 
 	"github.com/mjibson/go-dsp/fft"
 )
 
 func nextPow2(n int) int {
-	if n < 1 {
+	if n <= 1 {
 		return 1
 	}
-	p := 1
-	for p < n {
-		p <<= 1
-	}
-	return p
+	return 1 << bits.Len(uint(n-1))
 }
 
 func hann(n int) []float64 {
@@ -35,10 +35,7 @@ type frameEdit func(spectrum []complex128, frameIndex int)
 // stftGeometry normalises FFT size and hop the same way everywhere so the
 // analysis and synthesis passes see identical frames.
 func stftGeometry(fftSize, hop int) (int, int) {
-	if fftSize < 16 {
-		fftSize = 16
-	}
-	fftSize = nextPow2(fftSize)
+	fftSize = nextPow2(max(fftSize, 16))
 	if hop < 1 || hop > fftSize {
 		hop = fftSize / 4
 	}
@@ -143,8 +140,8 @@ func stftAnalyze(src []float64, fftSize, hop int, fn func(frame int, spec []comp
 
 // stftAnalyzeParallel is stftAnalyze spread over workers. fn(w, frame, spec)
 // runs concurrently; it may write only to slots for its frame or to worker
-// w's own scratch. spec is reused by the worker. It returns the frame count.
-func stftAnalyzeParallel(src []float64, fftSize, hop int, fn func(w, frame int, spec []complex128)) int {
+// w's own scratch. spec is reused by the worker.
+func stftAnalyzeParallel(src []float64, fftSize, hop int, fn func(w, frame int, spec []complex128)) {
 	fftSize, hop = stftGeometry(fftSize, hop)
 	win := hann(fftSize)
 	off := frameOffset(fftSize, hop)
@@ -157,14 +154,12 @@ func stftAnalyzeParallel(src []float64, fftSize, hop int, fn func(w, frame int, 
 	for w := range sc {
 		sc[w] = scratch{newRealPlan(fftSize), make([]complex128, fftSize), make([]float64, fftSize)}
 	}
-	n := frameCount(len(src), fftSize, hop)
-	parallelFor(n, func(w, k int) {
+	parallelFor(frameCount(len(src), fftSize, hop), func(w, k int) {
 		s := sc[w]
 		fillFrame(s.frame, src, win, k*hop-off)
 		s.plan.forward(s.frame, s.spec)
 		fn(w, k, s.spec)
 	})
-	return n
 }
 
 func binFreq(bin, fftSize, sampleRate int) float64 {
@@ -172,15 +167,7 @@ func binFreq(bin, fftSize, sampleRate int) float64 {
 }
 
 func freqToBin(hz float64, fftSize, sampleRate int) int {
-	b := int(math.Round(hz * float64(fftSize) / float64(sampleRate)))
-	if b < 0 {
-		return 0
-	}
-	nyq := fftSize / 2
-	if b > nyq {
-		return nyq
-	}
-	return b
+	return min(max(int(math.Round(hz*float64(fftSize)/float64(sampleRate))), 0), fftSize/2)
 }
 
 // BandEnergy estimates energy in [lowHz, highHz] via windowed FFT magnitudes.
@@ -213,9 +200,7 @@ func bandEnergyMono(mono []float64, rate int, lowHz, highHz float64) float64 {
 	}
 	var sum float64
 	for start := 0; start+fftSize <= len(mono); start += hop {
-		for i := 0; i < fftSize; i++ {
-			frame[i] = mono[start+i] * win[i]
-		}
+		fillFrame(frame, mono, win, start)
 		spec := fft.FFTReal(frame)
 		for b := lo; b <= hi && b < len(spec)/2; b++ {
 			re, im := real(spec[b]), imag(spec[b])
@@ -223,4 +208,35 @@ func bandEnergyMono(mono []float64, rate int, lowHz, highHz float64) float64 {
 		}
 	}
 	return sum
+}
+
+// workerCount is how many goroutines parallelFor uses.
+func workerCount() int { return max(1, runtime.GOMAXPROCS(0)) }
+
+// parallelFor calls fn(w, i) for every i in [0, n), spread over
+// workerCount() goroutines; w (0 <= w < workerCount()) names the goroutine,
+// for per-worker scratch. Results must go to slots indexed by i, so the
+// outcome does not depend on scheduling.
+func parallelFor(n int, fn func(w, i int)) {
+	nw := min(workerCount(), n)
+	if nw <= 1 {
+		for i := range n {
+			fn(0, i)
+		}
+		return
+	}
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for w := range nw {
+		wg.Go(func() {
+			for {
+				i := int(next.Add(1) - 1)
+				if i >= n {
+					return
+				}
+				fn(w, i)
+			}
+		})
+	}
+	wg.Wait()
 }

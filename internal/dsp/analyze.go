@@ -7,7 +7,7 @@ import (
 	"sort"
 )
 
-// Analysis is what noppler's own detectors find in a recording: the cues an
+// Analysis is what Noppler's own detectors find in a recording: the cues an
 // analyst could use to place it, measured the way the defence measures them.
 // It does not change the audio. Finding nothing means these checks found
 // nothing, not that the recording holds no location cue.
@@ -37,6 +37,17 @@ type Analysis struct {
 	// Spectrum and Spectrogram are for drawing the report.
 	Spectrum    Spectrum
 	Spectrogram Spectrogram
+}
+
+// ConfirmedPasses counts the passes that are not merely possible.
+func (a Analysis) ConfirmedPasses() int {
+	n := 0
+	for _, p := range a.Passes {
+		if !p.Possible {
+			n++
+		}
+	}
+	return n
 }
 
 // PassFinding is one Doppler pass. Speed and distance trade off against each
@@ -526,7 +537,7 @@ func analyzeSpectrum(mono []float64, rate int) spectrumResult {
 	}
 	st := newSegStats(len(mono), rate, fftSize, hop, lo, hi)
 	viewHi := math.Min(analyzeTopHz, float64(rate)/2-100)
-	view := newViewBuilder(rate, fftSize, hop, frameCount(len(mono), fftSize, hop), analyzeLowHz, viewHi)
+	view := newViewBuilder(rate, fftSize, frameCount(len(mono), fftSize, hop), analyzeLowHz, viewHi)
 	avg := make([]float64, nbins)
 	pow := make([]float64, nbins)
 	frames := 0
@@ -547,8 +558,7 @@ func analyzeSpectrum(mono []float64, rate int) spectrumResult {
 	for b := freqToBin(speechLoHz, fftSize, rate); b <= freqToBin(speechHiHz, fftSize, rate); b++ {
 		speech = append(speech, avg[b])
 	}
-	sort.Float64s(speech)
-	ref := speech[len(speech)/2]
+	ref := median(speech)
 	silence := ref * math.Pow(10, analyzeSilenceDB/20)
 	return spectrumResult{
 		lines:    analyzeLines(st, lo, hi, binHz, silence),

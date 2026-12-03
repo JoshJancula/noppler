@@ -127,25 +127,8 @@ func Run(ctx context.Context, opt Options) (Result, error) {
 	}
 	res := Result{Input: inAbs}
 	if !opt.InspectOnly {
-		if opt.ReplaceOriginal {
-			res.Output = opt.Output
-			if res.Output == "" {
-				res.Output = inAbs
-			} else if res.Output, err = filepath.Abs(res.Output); err != nil {
-				return Result{}, err
-			}
-		} else {
-			res.Output = opt.Output
-			if res.Output == "" {
-				res.Output = DefaultOutputPath(inAbs)
-			}
-			if res.Output, err = filepath.Abs(res.Output); err != nil {
-				return Result{}, err
-			}
-			if res.Output == inAbs {
-				return Result{}, fmt.Errorf("scrub: output must differ from input")
-			}
-			res.Output = paths.Unused(res.Output)
+		if res.Output, err = paths.Output(inAbs, opt.Output, paths.WithSuffix(inAbs, "_clean"), opt.ReplaceOriginal); err != nil {
+			return Result{}, fmt.Errorf("scrub: %w", err)
 		}
 	}
 
@@ -193,10 +176,7 @@ func runImage(opt Options, size int64, res *Result) error {
 		return leftoverError(left)
 	}
 	res.Verified = true
-	res.Output, err = writeAtomic(res.Output, opt.ReplaceOriginal, func(w io.Writer) error {
-		_, err := w.Write(clean)
-		return err
-	})
+	res.Output, err = writeAtomic(res.Output, opt.ReplaceOriginal, bytes.NewReader(clean))
 	return err
 }
 
@@ -216,7 +196,7 @@ func runMedia(ctx context.Context, opt Options, res *Result) error {
 		media = client
 	}
 	staged := filepath.Join(work, "input"+extOr(res.Input, ".mp4"))
-	if err := copyFile(res.Input, staged); err != nil {
+	if err := paths.CopyFile(res.Input, staged); err != nil {
 		return fmt.Errorf("scrub: stage input: %w", err)
 	}
 	meta, err := media.Metadata(ctx, staged)
@@ -242,15 +222,12 @@ func runMedia(ctx context.Context, opt Options, res *Result) error {
 		return leftoverError(left)
 	}
 	res.Verified = true
-	res.Output, err = writeAtomic(res.Output, opt.ReplaceOriginal, func(w io.Writer) error {
-		f, err := os.Open(stagedOut)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = f.Close() }()
-		_, err = io.Copy(w, f)
+	f, err := os.Open(stagedOut)
+	if err != nil {
 		return err
-	})
+	}
+	defer func() { _ = f.Close() }()
+	res.Output, err = writeAtomic(res.Output, opt.ReplaceOriginal, f)
 	return err
 }
 
@@ -327,10 +304,8 @@ func mediaFindings(m ffmpeg.MediaMeta, timedKeys []string, timedValues map[strin
 	for _, key := range timedKeys {
 		add("timed metadata", key, timedValues[key])
 	}
-	if timedValues != nil {
-		for key, val := range timedValues {
-			add("timed metadata", key, val)
-		}
+	for key, val := range timedValues {
+		add("timed metadata", key, val)
 	}
 	if dataTracks > 0 && len(timedKeys) == 0 {
 		fs = append(fs, Finding{
@@ -371,12 +346,6 @@ func classifyMediaKey(k string) Category {
 // mdtaKeyRe finds QuickTime metadata key names (mdta + reverse-DNS / leaf).
 var mdtaKeyRe = regexp.MustCompile(`mdta([A-Za-z0-9._-]{3,120})`)
 
-// DefaultOutputPath is <dir>/<name>_clean<ext>.
-func DefaultOutputPath(input string) string {
-	ext := filepath.Ext(input)
-	return strings.TrimSuffix(input, ext) + "_clean" + ext
-}
-
 func extOr(path, def string) string {
 	if e := filepath.Ext(path); e != "" {
 		return e
@@ -384,80 +353,25 @@ func extOr(path, def string) string {
 	return def
 }
 
-func readHead(path string, n int) ([]byte, error) {
+func readHead(path string, n int64) ([]byte, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = f.Close() }()
-	buf := make([]byte, n)
-	m, err := io.ReadFull(f, buf)
-	if err != nil && err != io.ErrUnexpectedEOF && err != io.EOF {
-		return nil, err
-	}
-	return buf[:m], nil
+	return io.ReadAll(io.LimitReader(f, n))
 }
 
-// writeAtomic writes via a temp file in the destination directory so a failed
-// run never leaves a partial output. New files carry no source xattrs.
-// When replace is false and dest already exists, the write lands on an Unused
-// sibling (-1, -2, …). When replace is true, dest is overwritten via rename.
-func writeAtomic(dest string, replace bool, write func(io.Writer) error) (string, error) {
-	if err := os.MkdirAll(filepath.Dir(dest), 0o750); err != nil {
-		return "", err
-	}
+// writeAtomic publishes r at dest, or at an unused sibling of dest unless
+// replace is set.
+func writeAtomic(dest string, replace bool, r io.Reader) (string, error) {
 	if !replace {
 		dest = paths.Unused(dest)
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(dest), ".noppler-*"+filepath.Ext(dest))
-	if err != nil {
+	if err := paths.WriteAtomic(dest, 0o644, r); err != nil {
 		return "", err
 	}
-	name := tmp.Name()
-	ok := false
-	defer func() {
-		if !ok {
-			_ = tmp.Close()
-			_ = os.Remove(name)
-		}
-	}()
-	if err := write(tmp); err != nil {
-		return "", err
-	}
-	if err := tmp.Chmod(0o644); err != nil {
-		return "", err
-	}
-	if err := tmp.Close(); err != nil {
-		return "", err
-	}
-	if err := os.Rename(name, dest); err != nil {
-		// Windows cannot rename over an existing file; remove then retry.
-		if removeErr := os.Remove(dest); removeErr != nil {
-			return "", err
-		}
-		if err = os.Rename(name, dest); err != nil {
-			return "", err
-		}
-	}
-	ok = true
 	return dest, nil
-}
-
-func copyFile(src, dst string) error {
-	in, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = in.Close() }()
-	out, err := os.OpenFile(dst, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o640)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = out.Close() }()
-	if _, err := io.Copy(out, in); err != nil {
-		return err
-	}
-	return out.Close()
 }
 
 var iso6709 = regexp.MustCompile(`^([+-]\d+(?:\.\d+)?)([+-]\d+(?:\.\d+)?)([+-]\d+(?:\.\d+)?)?/?$`)

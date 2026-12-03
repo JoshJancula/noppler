@@ -321,10 +321,7 @@ func (f *fakeMedia) StripMetadata(_ context.Context, _, out string, _ []string) 
 
 func TestRunMediaVerifiesOutput(t *testing.T) {
 	dir := t.TempDir()
-	in := filepath.Join(dir, "clip.mov")
-	if err := os.WriteFile(in, []byte("\x00\x00\x00\x14ftypqt  "), 0o640); err != nil {
-		t.Fatal(err)
-	}
+	in := writeFile(t, filepath.Join(dir, "clip.mov"), []byte("\x00\x00\x00\x14ftypqt  "))
 	fm := &fakeMedia{
 		before: ffmpeg.MediaMeta{
 			FormatTags: map[string]string{"com.apple.quicktime.location.ISO6709": "x", "make": "x", "major_brand": "qt"},
@@ -356,10 +353,7 @@ func TestRunMediaVerifiesOutput(t *testing.T) {
 
 func TestRunInspectWritesNothing(t *testing.T) {
 	dir := t.TempDir()
-	in := filepath.Join(dir, "p.jpg")
-	if err := os.WriteFile(in, jpegFixture(t), 0o640); err != nil {
-		t.Fatal(err)
-	}
+	in := writeFile(t, filepath.Join(dir, "p.jpg"), jpegFixture(t))
 	res, err := Run(context.Background(), Options{Input: in, InspectOnly: true})
 	if err != nil || !HasLocation(res.Found) || res.Output != "" {
 		t.Fatalf("%v %+v", err, res)
@@ -381,10 +375,7 @@ func TestRunRejectsSameOutput(t *testing.T) {
 
 func TestRunReplaceOriginal(t *testing.T) {
 	dir := t.TempDir()
-	in := filepath.Join(dir, "p.jpg")
-	if err := os.WriteFile(in, jpegFixture(t), 0o640); err != nil {
-		t.Fatal(err)
-	}
+	in := writeFile(t, filepath.Join(dir, "p.jpg"), jpegFixture(t))
 	res, err := Run(context.Background(), Options{Input: in, ReplaceOriginal: true})
 	if err != nil {
 		t.Fatal(err)
@@ -520,9 +511,7 @@ func TestScanQuickTimeMdtaKeysAndTimedLocation(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "clip.mov")
 	body := []byte("ftypqt  ....mdtacom.apple.quicktime.location.ISO6709\x00mdtacom.apple.quicktime.camera.lens_model\x00")
-	if err := os.WriteFile(path, body, 0o640); err != nil {
-		t.Fatal(err)
-	}
+	writeFile(t, path, body)
 	keys, vals := scanQuickTimeMetadata(path)
 	if len(keys) != 2 {
 		t.Fatalf("keys=%v", keys)
@@ -551,9 +540,7 @@ func TestScanQuickTimeMetadataValues(t *testing.T) {
 	// Minimal meta atom: keys(make) + ilst data "Apple"
 	meta := buildQuickTimeMetaForTest(t, "com.apple.quicktime.make", "Apple")
 	body := append([]byte("...."), meta...)
-	if err := os.WriteFile(path, body, 0o640); err != nil {
-		t.Fatal(err)
-	}
+	writeFile(t, path, body)
 	keys, vals := scanQuickTimeMetadata(path)
 	if len(keys) != 1 || keys[0] != "com.apple.quicktime.make" {
 		t.Fatalf("keys=%v", keys)
@@ -609,10 +596,7 @@ func buildQuickTimeMetaForTest(t *testing.T, key, value string) []byte {
 
 func TestUnusedOutputPath(t *testing.T) {
 	dir := t.TempDir()
-	in := filepath.Join(dir, "p.jpg")
-	if err := os.WriteFile(in, jpegFixture(t), 0o640); err != nil {
-		t.Fatal(err)
-	}
+	in := writeFile(t, filepath.Join(dir, "p.jpg"), jpegFixture(t))
 	first := filepath.Join(dir, "p_clean.jpg")
 	res, err := Run(context.Background(), Options{Input: in, Output: first})
 	if err != nil {
@@ -629,4 +613,13 @@ func TestUnusedOutputPath(t *testing.T) {
 	if res2.Output != want {
 		t.Fatalf("second output %q want %q", res2.Output, want)
 	}
+}
+
+// writeFile writes body to path and returns path.
+func writeFile(t *testing.T, path string, body []byte) string {
+	t.Helper()
+	if err := os.WriteFile(path, body, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	return path
 }

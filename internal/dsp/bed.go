@@ -36,13 +36,7 @@ const (
 	bedOverlapGain = 2.4
 )
 
-// bedLevels returns, for bins lo..hi, the pct quantile (0-1) of src's
-// spectrum magnitude over the clip, sampling at most bedMaxFrames frames.
-func bedLevels(src []float64, fftSize, hop, lo, hi int, pct float64) []float64 {
-	return quantileLevels(src, fftSize, hop, lo, hi, pct)
-}
-
-// bedShape is bedLevels at bedPercentile under a running median of
+// bedShape is quantileLevels at bedPercentile under a running median of
 // bedSmoothHz either side, at rate.
 func bedShape(src []float64, fftSize, hop, lo, hi, rate int) []float64 {
 	l := quantileLevels(src, fftSize, hop, lo, hi, bedPercentile)
@@ -51,12 +45,13 @@ func bedShape(src []float64, fftSize, hop, lo, hi, rate int) []float64 {
 	w := make([]float64, 0, 2*half+1)
 	for i := range l {
 		w = append(w[:0], l[max(0, i-half):min(len(l), i+half+1)]...)
-		sort.Float64s(w)
-		out[i] = w[len(w)/2]
+		out[i] = median(w)
 	}
 	return out
 }
 
+// quantileLevels returns, for bins lo..hi, the pct quantile (0-1) of src's
+// spectrum magnitude over the clip, sampling at most bedMaxFrames frames.
 func quantileLevels(src []float64, fftSize, hop, lo, hi int, pct float64) []float64 {
 	frames := frameCount(len(src), fftSize, hop)
 	every := max(1, (frames+bedMaxFrames-1)/bedMaxFrames)

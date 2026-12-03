@@ -15,13 +15,6 @@
   color: var(--n-muted);
 }
 
-.path-row {
-  display: flex;
-  align-items: stretch;
-  gap: var(--n-space-2);
-  min-width: 0;
-}
-
 .path-input {
   @include field;
   flex: 1 1 auto;
@@ -35,10 +28,6 @@
 
 .path-input:focus-visible {
   @include focus-ring;
-}
-
-.path-row ion-button {
-  flex: 0 0 auto;
 }
 
 .path-field {
@@ -131,11 +120,6 @@
 .path-field-clear:hover:not(:disabled) {
   color: var(--n-danger);
   background: color-mix(in srgb, var(--n-danger) 12%, transparent);
-}
-
-.mode-list {
-  display: grid;
-  gap: var(--n-space-2);
 }
 
 .mode-option {

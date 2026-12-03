@@ -99,12 +99,7 @@ type track struct {
 func floorAround(pre []float64, b, nbins int) float64 {
 	const gap, span = 4, 6
 	side := func(lo, hi int) (float64, bool) {
-		if lo < 1 {
-			lo = 1
-		}
-		if hi > nbins-1 {
-			hi = nbins - 1
-		}
+		lo, hi = max(lo, 1), min(hi, nbins-1)
 		if hi < lo {
 			return 0, false
 		}
@@ -298,8 +293,7 @@ func splitAtDips(pts []trackPoint) [][]trackPoint {
 	for i, p := range pts {
 		m[i] = p.mag
 	}
-	sort.Float64s(m)
-	cut := dipRatio * m[len(m)/2]
+	cut := dipRatio * median(m)
 	var runs [][]trackPoint
 	start := 0
 	for i, p := range pts {
@@ -424,12 +418,6 @@ func binMags(spec []complex128, nbins int) []float64 {
 // fftSize/hop times weaker in power (6 dB at 75 % overlap): a dip an analyst
 // could read as "a line was removed here". The fill is scaled to match.
 func fillTonal(spec []complex128, bins []int, hop int, rng source) {
-	fillTonalGain(spec, bins, hop, rng, tonalFillGain)
-}
-
-// fillTonalGain is fillTonal with the refill level (relative to the local
-// floor, before the overlap-add correction) given.
-func fillTonalGain(spec []complex128, bins []int, hop int, rng source, gain float64) {
 	if len(bins) == 0 {
 		return
 	}
@@ -437,7 +425,7 @@ func fillTonalGain(spec []complex128, bins []int, hop int, rng source, gain floa
 	spans, floors := lineSpans(binMags(spec, len(spec)/2+1), bins)
 	for i, sp := range spans {
 		for k := sp[0]; k <= sp[1]; k++ {
-			v := complex(floors[i]*ola*rng.rayleigh()*gain, 0) * rng.phasor()
+			v := complex(floors[i]*ola*rng.rayleigh()*tonalFillGain, 0) * rng.phasor()
 			spec[k] = v
 			spec[len(spec)-k] = complex(real(v), -imag(v))
 		}

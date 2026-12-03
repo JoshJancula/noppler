@@ -20,33 +20,12 @@
           role="group"
           [attr.aria-labelledby]="'settings-theme-label'"
         >
-          <button
-            type="button"
-            class="segment-btn"
-            [class.active]="preference() === 'light'"
-            (click)="setTheme('light')"
-          >
-            <ion-icon name="sunny-outline" aria-hidden="true"></ion-icon>
-            {{ "settings.theme.light" | translate }}
-          </button>
-          <button
-            type="button"
-            class="segment-btn"
-            [class.active]="preference() === 'dark'"
-            (click)="setTheme('dark')"
-          >
-            <ion-icon name="moon-outline" aria-hidden="true"></ion-icon>
-            {{ "settings.theme.dark" | translate }}
-          </button>
-          <button
-            type="button"
-            class="segment-btn"
-            [class.active]="preference() === 'system'"
-            (click)="setTheme('system')"
-          >
-            <ion-icon name="desktop-outline" aria-hidden="true"></ion-icon>
-            {{ "settings.theme.system" | translate }}
-          </button>
+          @for (t of themes; track t.value) {
+            <button type="button" class="segment-btn" [class.active]="preference() === t.value" (click)="setTheme(t.value)">
+              <ion-icon [name]="t.icon" aria-hidden="true"></ion-icon>
+              {{ "settings.theme." + t.value | translate }}
+            </button>
+          }
         </div>
       </section>
 
@@ -138,38 +117,24 @@
           </div>
           <div class="log-policy-body">
             <div class="log-policy-fields">
-              <label class="field log-policy-field">
-                <span class="field-label">{{ "settings.logs_retain_days" | translate }}</span>
-                <span class="log-policy-row">
-                  <input
-                    class="path-input log-policy-input"
-                    type="number"
-                    inputmode="numeric"
-                    [min]="policyMinDays()"
-                    [max]="policyMaxDays()"
-                    [value]="retainDays()"
-                    [disabled]="policyBusy()"
-                    (input)="onRetainDaysInput($event)"
-                  />
-                  <span class="choice-help">{{ "settings.logs_retain_days_help" | translate }}</span>
-                </span>
-              </label>
-              <label class="field log-policy-field">
-                <span class="field-label">{{ "settings.logs_max_mb" | translate }}</span>
-                <span class="log-policy-row">
-                  <input
-                    class="path-input log-policy-input"
-                    type="number"
-                    inputmode="numeric"
-                    [min]="policyMinMB()"
-                    [max]="policyMaxMB()"
-                    [value]="maxTotalMB()"
-                    [disabled]="policyBusy()"
-                    (input)="onMaxTotalMBInput($event)"
-                  />
-                  <span class="choice-help">{{ "settings.logs_max_mb_help" | translate }}</span>
-                </span>
-              </label>
+              @for (f of policyFields; track f.key) {
+                <label class="field log-policy-field">
+                  <span class="field-label">{{ f.key | translate }}</span>
+                  <span class="log-policy-row">
+                    <input
+                      class="path-input log-policy-input"
+                      type="number"
+                      inputmode="numeric"
+                      [min]="policy()[f.min]"
+                      [max]="policy()[f.max]"
+                      [value]="f.value()"
+                      [disabled]="policyBusy()"
+                      (input)="onPolicyInput($event, f.value)"
+                    />
+                    <span class="choice-help">{{ f.key + "_help" | translate }}</span>
+                  </span>
+                </label>
+              }
             </div>
             <div class="log-policy-actions">
               <ion-button
@@ -224,7 +189,7 @@
               type="button"
               fill="clear"
               [disabled]="matchCount() === 0"
-              (click)="prevMatch()"
+              (click)="stepMatch(-1)"
               [attr.aria-label]="'settings.logs_prev_match' | translate"
             >
               <ion-icon slot="icon-only" name="chevron-up-outline" aria-hidden="true"></ion-icon>
@@ -233,7 +198,7 @@
               type="button"
               fill="clear"
               [disabled]="matchCount() === 0"
-              (click)="nextMatch()"
+              (click)="stepMatch(1)"
               [attr.aria-label]="'settings.logs_next_match' | translate"
             >
               <ion-icon slot="icon-only" name="chevron-down-outline" aria-hidden="true"></ion-icon>

@@ -37,6 +37,15 @@ var mediaTypes = map[string]string{
 	".aiff": "audio/aiff",
 }
 
+// mediaType is the content type of a video or audio path, or "" for others.
+func mediaType(path string) string {
+	return mediaTypes[strings.ToLower(filepath.Ext(path))]
+}
+
+func isMediaPath(path string) bool {
+	return mediaType(path) != ""
+}
+
 // mediaTokens maps opaque tokens to files the user chose, so the window can
 // only read files it was handed, never an arbitrary path.
 type mediaTokens struct {
@@ -82,8 +91,8 @@ func (s *Service) PreviewMedia(path string) (MediaPreviewDTO, error) {
 	if err != nil {
 		return MediaPreviewDTO{}, err
 	}
-	ct, ok := mediaTypes[strings.ToLower(filepath.Ext(abs))]
-	if !ok {
+	ct := mediaType(abs)
+	if ct == "" {
 		return MediaPreviewDTO{}, fmt.Errorf("preview needs a video or audio file")
 	}
 	if st, err := os.Stat(abs); err != nil || st.IsDir() {
@@ -130,7 +139,7 @@ func MediaHandler(s *Service) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		w.Header().Set("Content-Type", mediaTypes[strings.ToLower(filepath.Ext(path))])
+		w.Header().Set("Content-Type", mediaType(path))
 		http.ServeContent(w, r, "", st.ModTime(), f)
 	})
 }

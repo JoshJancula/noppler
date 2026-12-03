@@ -34,8 +34,8 @@ type wobblePath struct {
 	amp, freq, phase [wobbleComponents]float64
 }
 
-func newWobblePath(rng source, pct float64) wobblePath {
-	var w wobblePath
+func newWobblePath(rng source, pct float64) *wobblePath {
+	w := new(wobblePath)
 	for i := range w.amp {
 		period := 0.3 + 2.2*rng.float() // 0.3-2.5 s
 		w.freq[i] = 1 / period

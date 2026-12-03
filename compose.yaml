@@ -3,14 +3,12 @@ services:
     build:
       context: .
       target: dev
-    working_dir: /src
     environment:
       NPM_CONFIG_CACHE: /npm-cache
     volumes:
       - .:/src
       - web-node-modules:/src/web/node_modules
       - npm-cache:/npm-cache
-    command: ["make", "test"]
 
   noppler:
     build:
@@ -19,8 +17,6 @@ services:
       args:
         VERSION: ${VERSION:-dev}
     image: noppler:local
-    environment:
-      NOPPLER_IN_CONTAINER: "1"
     volumes:
       - ${NOPPLER_DATA:-./local/data}:/data
     working_dir: /data

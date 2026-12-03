@@ -1,5 +1,9 @@
 // Package dsp provides pure-Go audio transforms that disrupt Doppler-style
 // low-frequency geolocation signals. It does not call FFmpeg or use CGO.
+//
+// Strip and Destroy are the two modes and Analyze is the read-only report.
+// docs/architecture.md shows the order of their stages and the file each
+// one lives in.
 package dsp
 
 import "fmt"
@@ -93,12 +97,7 @@ func ToInt16LE(p PCM) ([]byte, error) {
 	}
 	out := make([]byte, len(p.Samples)*2)
 	for i, s := range p.Samples {
-		if s > 1 {
-			s = 1
-		} else if s < -1 {
-			s = -1
-		}
-		v := int16(s * 32767)
+		v := int16(min(max(s, -1), 1) * 32767)
 		out[2*i] = byte(v)
 		out[2*i+1] = byte(v >> 8)
 	}

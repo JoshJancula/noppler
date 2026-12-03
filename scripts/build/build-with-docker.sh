@@ -87,10 +87,8 @@ if [[ "$build_desktop" == true ]]; then
 fi
 
 docker compose run --build --rm \
-  -e CGO_ENABLED=0 \
   -e GOOS="$target_os" \
   -e GOARCH="$target_arch" \
-  -e NPM_CONFIG_CACHE=/npm-cache \
   dev make "${build_targets[@]}" "VERSION=$build_version"
 docker image prune -f >/dev/null || true
 

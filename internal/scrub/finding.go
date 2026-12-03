@@ -8,6 +8,7 @@ package scrub
 import (
 	"bytes"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -87,32 +88,9 @@ func cleanText(b []byte) string {
 	return s
 }
 
-// Summary returns findings grouped by category with stable ordering.
-func Summary(fs []Finding) map[Category][]string {
-	out := map[Category][]string{}
-	seen := map[string]bool{}
-	for _, f := range fs {
-		key := string(f.Category) + "\x00" + f.Detail
-		if seen[key] {
-			continue
-		}
-		seen[key] = true
-		out[f.Category] = append(out[f.Category], f.Detail)
-	}
-	for k := range out {
-		sort.Strings(out[k])
-	}
-	return out
-}
-
 // HasLocation reports whether any finding is location data.
 func HasLocation(fs []Finding) bool {
-	for _, f := range fs {
-		if f.Category == CatLocation {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(fs, func(f Finding) bool { return f.Category == CatLocation })
 }
 
 // xmpValue extracts a property from an XMP packet, either as an attribute or
@@ -132,6 +110,15 @@ func xmpValue(packet []byte, name string) string {
 		return cleanText([]byte(strings.Join(parts, ", ")))
 	}
 	return ""
+}
+
+// xmpPacketFindings is xmpFindings for a whole packet, which counts as a
+// finding even without RDF content.
+func xmpPacketFindings(packet []byte) []Finding {
+	if fs := xmpFindings("xmp", packet); fs != nil {
+		return fs
+	}
+	return []Finding{{Container: "xmp", Category: CatOther, Detail: "XMP packet"}}
 }
 
 // xmpFindings classifies an XMP packet. Packets with no RDF content (for

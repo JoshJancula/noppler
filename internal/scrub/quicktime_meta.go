@@ -2,7 +2,7 @@ package scrub
 
 import (
 	"encoding/binary"
-	"os"
+	"iter"
 	"strconv"
 	"strings"
 )
@@ -12,30 +12,10 @@ const maxQuickTimeScan = 64 << 20
 // scanQuickTimeMetadata returns mdta key names and string values from
 // QuickTime/MP4 meta keys+ilst atoms (including values ffprobe omits).
 func scanQuickTimeMetadata(path string) (keys []string, values map[string]string) {
-	f, err := os.Open(path)
-	if err != nil {
+	buf, err := readHead(path, maxQuickTimeScan)
+	if err != nil || len(buf) == 0 {
 		return nil, nil
 	}
-	defer func() { _ = f.Close() }()
-
-	info, err := f.Stat()
-	if err != nil {
-		return nil, nil
-	}
-	n := info.Size()
-	if n <= 0 {
-		return nil, nil
-	}
-	if n > maxQuickTimeScan {
-		n = maxQuickTimeScan
-	}
-	buf := make([]byte, int(n))
-	nr, err := f.Read(buf)
-	if nr == 0 {
-		return nil, nil
-	}
-	buf = buf[:nr]
-	_ = err
 
 	values = map[string]string{}
 	seen := map[string]bool{}
@@ -72,20 +52,13 @@ func parseQuickTimeMetaAtom(meta []byte, keys *[]string, values map[string]strin
 		}
 		var keyNames []string
 		var ilst []byte
-		for off := base; off+8 <= len(meta); {
-			size := int(binary.BigEndian.Uint32(meta[off:]))
-			if size < 8 || off+size > len(meta) {
-				break
-			}
-			typ := string(meta[off+4 : off+8])
-			payload := meta[off+8 : off+size]
+		for typ, payload := range boxes(meta[base:], 8) {
 			switch typ {
 			case "keys":
 				keyNames = parseQuickTimeKeysAtom(payload)
 			case "ilst":
 				ilst = payload
 			}
-			off += size
 		}
 		if len(keyNames) == 0 {
 			continue
@@ -118,57 +91,53 @@ func parseQuickTimeKeysAtom(payload []byte) []string {
 	if count <= 0 || count > 512 {
 		return nil
 	}
-	off := 8
 	out := make([]string, 0, count)
-	for i := 0; i < count && off+8 <= len(payload); i++ {
-		size := int(binary.BigEndian.Uint32(payload[off:]))
-		if size < 8 || off+size > len(payload) {
+	for ns, name := range boxes(payload[8:], 8) {
+		if count--; count < 0 {
 			break
 		}
-		ns := string(payload[off+4 : off+8])
-		name := payload[off+8 : off+size]
 		if ns == "mdta" {
 			if s := cleanText(name); s != "" {
 				out = append(out, s)
 			}
 		}
-		off += size
 	}
 	return out
 }
 
 func parseQuickTimeIlstValues(ilst []byte) map[int]string {
 	out := map[int]string{}
-	for off := 0; off+8 <= len(ilst); {
-		size := int(binary.BigEndian.Uint32(ilst[off:]))
-		if size < 8 || off+size > len(ilst) {
-			break
-		}
-		index := int(binary.BigEndian.Uint32(ilst[off+4 : off+8]))
-		entry := ilst[off+8 : off+size]
+	for index, entry := range boxes(ilst, 8) {
 		if v := firstDataString(entry); v != "" {
-			out[index] = v
+			out[int(binary.BigEndian.Uint32([]byte(index)))] = v
 		}
-		off += size
 	}
 	return out
 }
 
 func firstDataString(entry []byte) string {
-	for off := 0; off+16 <= len(entry); {
-		size := int(binary.BigEndian.Uint32(entry[off:]))
-		if size < 16 || off+size > len(entry) {
-			break
-		}
-		if string(entry[off+4:off+8]) == "data" {
-			payload := entry[off+16 : off+size]
-			if s := decodeQuickTimeData(payload); s != "" {
+	for typ, body := range boxes(entry, 16) {
+		if typ == "data" {
+			if s := decodeQuickTimeData(body[8:]); s != "" {
 				return s
 			}
 		}
-		off += size
 	}
 	return ""
+}
+
+// boxes yields the type and body of each size-prefixed atom in b, stopping
+// at the first one shorter than minSize or running past the end.
+func boxes(b []byte, minSize int) iter.Seq2[string, []byte] {
+	return func(yield func(string, []byte) bool) {
+		for off := 0; off+minSize <= len(b); {
+			size := int(binary.BigEndian.Uint32(b[off:]))
+			if size < minSize || off+size > len(b) || !yield(string(b[off+4:off+8]), b[off+8:off+size]) {
+				return
+			}
+			off += size
+		}
+	}
 }
 
 func decodeQuickTimeData(payload []byte) string {

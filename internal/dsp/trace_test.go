@@ -247,7 +247,7 @@ func fringeMap(s []float64, rate int) (z [][]float64, fr frames) {
 			b := lo + j
 			y[j] = math.Log(real(spec[b])*real(spec[b]) + imag(spec[b])*imag(spec[b]) + 1e-18)
 		}
-		detrend4(x, y)
+		polyDetrend(x, y)
 		row := make([]float64, nq)
 		for q := range nq {
 			var c, si float64
@@ -257,12 +257,8 @@ func fringeMap(s []float64, rate int) (z [][]float64, fr frames) {
 			}
 			row[q] = math.Hypot(c, si)
 		}
-		med := median(row)
-		dev := make([]float64, nq)
-		for q, v := range row {
-			dev[q] = math.Abs(v - med)
-		}
-		mad := 1.4826*median(dev) + 1e-12
+		med, mad := medianSpread(row)
+		mad += 1e-12
 		for q := range row {
 			row[q] = (row[q] - med) / mad
 		}
@@ -287,67 +283,6 @@ func fringeMap(s []float64, rate int) (z [][]float64, fr frames) {
 type frames struct{ hop, start float64 }
 
 func (f frames) at(i int) float64 { return f.start + float64(i)*f.hop }
-
-func median(x []float64) float64 {
-	c := slices.Clone(x)
-	sort.Float64s(c)
-	return c[len(c)/2]
-}
-
-// detrend4 removes the least-squares quartic in x from y.
-func detrend4(x, y []float64) {
-	const deg = 5
-	var ata [deg][deg]float64
-	var aty [deg]float64
-	for i, xv := range x {
-		var p [deg]float64
-		p[0] = 1
-		for k := 1; k < deg; k++ {
-			p[k] = p[k-1] * xv
-		}
-		for r := range deg {
-			aty[r] += p[r] * y[i]
-			for c := range deg {
-				ata[r][c] += p[r] * p[c]
-			}
-		}
-	}
-	// Gaussian elimination; the system is small and well conditioned on [-1,1].
-	for c := range deg {
-		piv := c
-		for r := c + 1; r < deg; r++ {
-			if math.Abs(ata[r][c]) > math.Abs(ata[piv][c]) {
-				piv = r
-			}
-		}
-		ata[c], ata[piv] = ata[piv], ata[c]
-		aty[c], aty[piv] = aty[piv], aty[c]
-		for r := range deg {
-			if r == c || ata[c][c] == 0 {
-				continue
-			}
-			k := ata[r][c] / ata[c][c]
-			for cc := range deg {
-				ata[r][cc] -= k * ata[c][cc]
-			}
-			aty[r] -= k * aty[c]
-		}
-	}
-	var coef [deg]float64
-	for r := range deg {
-		if ata[r][r] != 0 {
-			coef[r] = aty[r] / ata[r][r]
-		}
-	}
-	for i, xv := range x {
-		p, v := 1.0, 0.0
-		for k := range deg {
-			v += coef[k] * p
-			p *= xv
-		}
-		y[i] -= v
-	}
-}
 
 // fringeFit is a pass's quefrency curve: peak delay, closest approach and
 // time scale T (closest distance over speed).
@@ -436,9 +371,7 @@ var fringeScenes = []sceneSpec{
 // TestFringeAttacker runs the ground-reflection attacker on overhead passes
 // with broadband noise.
 func TestFringeAttacker(t *testing.T) {
-	if testing.Short() {
-		t.Skip("fringe attacker skipped in -short")
-	}
+	skipShort(t, "fringe attacker")
 	mc := matrixConfig()
 	secs := math.Max(mc.secs, 40)
 	strict := os.Getenv("NOPPLER_ATTACK_STRICT") != ""
@@ -487,9 +420,7 @@ func TestFringeAttacker(t *testing.T) {
 // TestRidgeAttacker runs the shuffled-null ridge tracker on every moving
 // source of the scene matrix.
 func TestRidgeAttacker(t *testing.T) {
-	if testing.Short() {
-		t.Skip("ridge attacker skipped in -short")
-	}
+	skipShort(t, "ridge attacker")
 	mc := matrixConfig()
 	for _, rate := range mc.rates {
 		for _, seed := range mc.seeds {

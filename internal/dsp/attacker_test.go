@@ -3,7 +3,7 @@ package dsp
 import (
 	"math"
 	"math/rand/v2"
-	"sort"
+	"slices"
 	"testing"
 )
 
@@ -66,9 +66,7 @@ func zmap(p PCM) [][]float64 {
 		med := make([]float64, nb)
 		for b := range med {
 			lo, hi := max(0, b-30), min(nb, b+31)
-			w := append([]float64(nil), row[lo:hi]...)
-			sort.Float64s(w)
-			med[b] = w[len(w)/2]
+			med[b] = median(slices.Clone(row[lo:hi]))
 		}
 		for b := range row {
 			row[b] -= med[b]
@@ -135,9 +133,7 @@ func TestAttackerFindsFlyoverInUnprotectedAudio(t *testing.T) {
 }
 
 func TestDefencesDefeatDopplerFit(t *testing.T) {
-	if testing.Short() {
-		t.Skip("scene-level attack skipped in -short")
-	}
+	skipShort(t, "scene-level attack")
 	defences := map[string]func(PCM) PCM{
 		"strip": func(p PCM) PCM { o, _ := Strip(p, StripOptions{Seed: 21}); return o },
 		"destroy-noise": func(p PCM) PCM {
@@ -184,8 +180,7 @@ func TestFrameAveragingDoesNotRestoreRidge(t *testing.T) {
 		})
 		for b := 8; b < 60; b++ { // 62–470 Hz
 			nb := append([]float64(nil), avg[max(1, b-12):b+13]...)
-			sort.Float64s(nb)
-			if avg[b] > 2.0*nb[len(nb)/2] {
+			if avg[b] > 2.0*median(nb) {
 				t.Fatalf("seed %d: a persistent line remains at bin %d (%.0f Hz)", seed, b, float64(b)*atkRate/atkFFT)
 			}
 		}
