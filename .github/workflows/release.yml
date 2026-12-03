@@ -64,7 +64,6 @@ jobs:
     with:
       version: ${{ needs.check.outputs.version }}
       ref: ${{ inputs.release_tag || github.ref }}
-      # ARM runners need a public repository or a paid plan.
       matrix: >-
         [
           {"goos": "darwin", "goarch": "arm64", "runner": "macos-15"},
