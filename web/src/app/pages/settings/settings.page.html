@@ -152,19 +152,6 @@
       }
 
       <div class="log-toolbar">
-        <div class="segment-row log-view-toggle" role="group" [attr.aria-label]="'settings.logs_view' | translate">
-          @for (mode of logViews; track mode) {
-            <button
-              type="button"
-              class="segment-btn"
-              [class.active]="logViewMode() === mode"
-              [attr.aria-pressed]="logViewMode() === mode"
-              (click)="setLogView(mode)"
-            >
-              {{ "settings.logs_view_" + mode | translate }}
-            </button>
-          }
-        </div>
         <div class="log-search-wrap">
           <input
             class="path-input log-search"
@@ -219,6 +206,19 @@
             </ion-button>
           </div>
         }
+        <div class="segment-row log-view-toggle" role="group" [attr.aria-label]="'settings.logs_view' | translate">
+          @for (mode of logViews; track mode) {
+            <button
+              type="button"
+              class="segment-btn"
+              [class.active]="logViewMode() === mode"
+              [attr.aria-pressed]="logViewMode() === mode"
+              (click)="setLogView(mode)"
+            >
+              {{ "settings.logs_view_" + mode | translate }}
+            </button>
+          }
+        </div>
       </div>
 
       <div class="log-panel">
