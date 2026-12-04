@@ -28,7 +28,7 @@
           <dl class="error-meta">
             <div>
               <dt>{{ "error.time" | translate }}</dt>
-              <dd>{{ payload.timestamp | date: "medium" }}</dd>
+              <dd>{{ locale.formatDate(payload.timestamp) }}</dd>
             </div>
             @if (payload.operation) {
               <div>

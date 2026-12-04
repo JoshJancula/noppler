@@ -34,7 +34,8 @@ package that owns the concept and delete the private copies. Do not create
 | Success, confirm, and error feedback | `services/feedback.service.ts` (`success`, `confirm`, `error`), backed by `components/error-modal` and `components/confirm-modal` |
 | Normalising an unknown error into the app error shape | `models/app-error.ts` (`appErrorFromUnknown`, `AppErrorPayload`) |
 | Bridge types | `models/bridge.ts` |
-| Locale switching | `services/locale.service.ts` |
+| Locale switching, plurals, number and date formatting | `services/locale.service.ts` (`setLocale`, `plural`, `formatFixed`, `formatNumber`, `formatDate`, `formatDay`, `SUPPORTED_LOCALES`) and `pipes/plural.pipe.ts` |
+| Log viewer rendering and search highlighting | `pages/settings/log-format.ts` (`parseLogLine`, `renderPrettyLog`) and `pages/settings/log-search.ts` (`highlightLogMatches`, `escapeHtml`) |
 | Theme preference | `services/theme.service.ts` |
 | Chart maths | `components/audio-charts/chart-math.ts` |
 | Styles | `src/styles/_tokens.scss` (colours and spacing), `_mixins.scss`, `_buttons.scss`, `_forms.scss`, `_ui.scss` |

@@ -35,12 +35,13 @@
         </h2>
         <select
           class="select-input"
-          [value]="locale()"
           (change)="onLangChange($event)"
           [attr.aria-labelledby]="'settings-language-label'"
         >
           @for (opt of languages; track opt.code) {
-            <option [value]="opt.code">{{ opt.labelKey | translate }}</option>
+            <option [value]="opt.code" [attr.lang]="opt.code" [selected]="opt.code === locale()">
+              {{ opt.name }}
+            </option>
           }
         </select>
       </section>
@@ -173,38 +174,54 @@
             </button>
           }
         </div>
-        @if (logQuery().trim()) {
-          <div class="log-match-nav" id="log-match-status">
-            <span class="meta">
-              @if (matchCount() === 0) {
-                {{ "settings.logs_no_match" | translate }}
-              } @else {
-                {{
-                  "settings.logs_match_of"
-                    | translate: { current: matchIndex() + 1, count: matchCount() }
-                }}
-              }
-            </span>
-            <ion-button
+        <div
+          class="log-match-nav"
+          id="log-match-status"
+          [class.log-match-nav-idle]="!logQuery().trim()"
+          [attr.aria-hidden]="logQuery().trim() ? null : true"
+        >
+          <span class="meta log-match-count">
+            @if (matchCount() === 0) {
+              {{ "settings.logs_no_match" | translate }}
+            } @else {
+              {{
+                "settings.logs_match_of"
+                  | translate: { current: matchIndex() + 1, count: matchCount() }
+              }}
+            }
+          </span>
+          <ion-button
+            type="button"
+            fill="clear"
+            [disabled]="matchCount() === 0"
+            (click)="stepMatch(-1)"
+            [attr.aria-label]="'settings.logs_prev_match' | translate"
+          >
+            <ion-icon slot="icon-only" name="chevron-up-outline" aria-hidden="true"></ion-icon>
+          </ion-button>
+          <ion-button
+            type="button"
+            fill="clear"
+            [disabled]="matchCount() === 0"
+            (click)="stepMatch(1)"
+            [attr.aria-label]="'settings.logs_next_match' | translate"
+          >
+            <ion-icon slot="icon-only" name="chevron-down-outline" aria-hidden="true"></ion-icon>
+          </ion-button>
+        </div>
+        <div class="segment-row log-view-toggle" role="group" [attr.aria-label]="'settings.logs_view' | translate">
+          @for (mode of logViews; track mode) {
+            <button
               type="button"
-              fill="clear"
-              [disabled]="matchCount() === 0"
-              (click)="stepMatch(-1)"
-              [attr.aria-label]="'settings.logs_prev_match' | translate"
+              class="segment-btn"
+              [class.active]="logViewMode() === mode"
+              [attr.aria-pressed]="logViewMode() === mode"
+              (click)="setLogView(mode)"
             >
-              <ion-icon slot="icon-only" name="chevron-up-outline" aria-hidden="true"></ion-icon>
-            </ion-button>
-            <ion-button
-              type="button"
-              fill="clear"
-              [disabled]="matchCount() === 0"
-              (click)="stepMatch(1)"
-              [attr.aria-label]="'settings.logs_next_match' | translate"
-            >
-              <ion-icon slot="icon-only" name="chevron-down-outline" aria-hidden="true"></ion-icon>
-            </ion-button>
-          </div>
-        }
+              {{ "settings.logs_view_" + mode | translate }}
+            </button>
+          }
+        </div>
       </div>
 
       <div class="log-panel">
@@ -212,6 +229,7 @@
           <div
             #logView
             class="log-view"
+            [class.log-view-pretty]="logViewMode() === 'pretty'"
             tabindex="0"
             (keydown)="onLogSearchKeydown($event)"
           >

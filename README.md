@@ -66,7 +66,9 @@ To build from source instead, see [CONTRIBUTING.md](CONTRIBUTING.md).
 ## Use
 
 **Desktop:** open Noppler from your Applications folder, applications menu or Start
-menu, or run `noppler ui` from your terminal.
+menu, or run `noppler ui` from your terminal. It opens in your system language
+if it is one of English, Deutsch, Español, Français, Polski, Português (Brasil),
+Русский or Українська, and you can switch in Settings. The CLI is in English.
 
 **CLI:**
 

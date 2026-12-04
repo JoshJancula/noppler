@@ -6,6 +6,7 @@ package desktop
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -15,21 +16,24 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/JoshJancula/noppler/internal/applog"
 	"github.com/JoshJancula/noppler/internal/dsp"
 	"github.com/JoshJancula/noppler/internal/history"
+	"github.com/JoshJancula/noppler/internal/i18n"
 	"github.com/JoshJancula/noppler/internal/paths"
 	"github.com/JoshJancula/noppler/internal/pipeline"
 	"github.com/JoshJancula/noppler/internal/scrub"
 )
 
 // Dialogs are native host dialogs. Paths must not be invented by JavaScript.
+// lang is the UI language for titles and filter names.
 type Dialogs interface {
-	OpenScrubFiles(ctx context.Context) ([]string, error)
-	SaveMedia(ctx context.Context, defaultName string) (string, error)
-	SaveLogs(ctx context.Context, defaultName string) (string, error)
+	OpenScrubFiles(ctx context.Context, lang string) ([]string, error)
+	SaveMedia(ctx context.Context, lang, defaultName string) (string, error)
+	SaveLogs(ctx context.Context, lang, defaultName string) (string, error)
 }
 
 // Events emits progress and diagnostics updates to the UI.
@@ -71,6 +75,7 @@ type Service struct {
 	cancel context.CancelFunc
 	busy   bool
 	media  mediaTokens
+	lang   atomic.Pointer[string]
 
 	// analyze runs one file's analysis; nil uses pipeline.Analyze.
 	analyze func(context.Context, pipeline.AnalyzeOptions) (pipeline.AnalyzeResult, error)
@@ -100,6 +105,23 @@ func (s *Service) ctx() context.Context {
 	return context.Background()
 }
 
+// SetLocale sets the UI language used for native dialogs and error messages.
+func (s *Service) SetLocale(lang string) {
+	s.lang.Store(&lang)
+}
+
+func (s *Service) locale() string {
+	if p := s.lang.Load(); p != nil {
+		return *p
+	}
+	return "en"
+}
+
+// errorf returns a user-facing error in the UI language.
+func (s *Service) errorf(key string) error {
+	return errors.New(i18n.T(s.locale(), key, nil))
+}
+
 // GetVersion returns the stamped build version.
 func (s *Service) GetVersion() string {
 	return cmp.Or(s.deps.Version, "dev")
@@ -121,9 +143,9 @@ func fileDTOs(items []fileItem) []FileItemDTO {
 // SelectFiles opens a native multi-file picker (photos + media) and remembers paths.
 func (s *Service) SelectFiles() ([]FileItemDTO, error) {
 	if s.deps.Dialogs == nil {
-		return nil, fmt.Errorf("dialogs unavailable")
+		return nil, s.errorf("error.dialogs")
 	}
-	files, err := s.deps.Dialogs.OpenScrubFiles(s.ctx())
+	files, err := s.deps.Dialogs.OpenScrubFiles(s.ctx(), s.locale())
 	if err != nil || len(files) == 0 {
 		return nil, err
 	}
@@ -140,9 +162,9 @@ func (s *Service) SelectFiles() ([]FileItemDTO, error) {
 // AddFiles opens a multi-file picker and appends new paths to the selection.
 func (s *Service) AddFiles() ([]FileItemDTO, error) {
 	if s.deps.Dialogs == nil {
-		return nil, fmt.Errorf("dialogs unavailable")
+		return nil, s.errorf("error.dialogs")
 	}
-	files, err := s.deps.Dialogs.OpenScrubFiles(s.ctx())
+	files, err := s.deps.Dialogs.OpenScrubFiles(s.ctx(), s.locale())
 	if err != nil || len(files) == 0 {
 		s.mu.Lock()
 		cur := fileDTOs(s.files)
@@ -187,7 +209,7 @@ func (s *Service) RemoveFile(index int) ([]FileItemDTO, error) {
 // When preferDoppler is true the default name uses _noppler; otherwise _clean.
 func (s *Service) SelectFileOutput(index int, preferDoppler bool) (string, error) {
 	if s.deps.Dialogs == nil {
-		return "", fmt.Errorf("dialogs unavailable")
+		return "", s.errorf("error.dialogs")
 	}
 	s.mu.Lock()
 	if index < 0 || index >= len(s.files) {
@@ -201,7 +223,7 @@ func (s *Service) SelectFileOutput(index int, preferDoppler bool) (string, error
 		suffix = "_noppler"
 	}
 	def := paths.WithSuffix(filepath.Base(cmp.Or(in, "output.mp4")), suffix)
-	path, err := s.deps.Dialogs.SaveMedia(s.ctx(), def)
+	path, err := s.deps.Dialogs.SaveMedia(s.ctx(), s.locale(), def)
 	if err != nil || path == "" {
 		return path, err
 	}
@@ -285,7 +307,7 @@ func (s *Service) begin() (context.Context, func(), error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.busy {
-		return nil, nil, fmt.Errorf("already processing")
+		return nil, nil, s.errorf("error.busy")
 	}
 	s.busy = true
 	ctx, cancel := context.WithCancel(s.ctx())
@@ -306,8 +328,8 @@ func (s *Service) runItems(req RunRequest, items []fileItem) (RunResultDTO, erro
 	}
 	defer done()
 
-	if err := validateRun(req, items); err != nil {
-		return RunResultDTO{}, err
+	if key := validateRun(req, items); key != "" {
+		return RunResultDTO{}, s.errorf(key)
 	}
 	if req.Analyze {
 		var dto RunResultDTO
@@ -436,37 +458,38 @@ func (s *Service) runDopplerBatch(ctx context.Context, items []fileItem, req Run
 	return dto, firstErr
 }
 
-func validateRun(req RunRequest, items []fileItem) error {
+// validateRun returns the i18n key of the first problem with req, or "".
+func validateRun(req RunRequest, items []fileItem) string {
 	if len(items) == 0 {
-		return fmt.Errorf("choose files first")
+		return "error.choose_files"
 	}
 	if req.Analyze {
 		if req.Scrub || req.Doppler {
-			return fmt.Errorf("analyze only combines with check, not with actions that write files")
+			return "error.analyze_combine"
 		}
 		if slices.ContainsFunc(items, func(it fileItem) bool { return isMediaPath(it.input) }) {
-			return nil
+			return ""
 		}
-		return fmt.Errorf("analyze works on video and audio files only")
+		return "error.analyze_media"
 	}
 	if !req.Inspect && !req.Scrub && !req.Doppler {
-		return fmt.Errorf("choose at least one action")
+		return "error.no_action"
 	}
 	if req.Inspect && req.Scrub {
-		return fmt.Errorf("check and scrub cannot both be selected")
+		return "error.check_scrub"
 	}
 	if req.Inspect && req.Doppler {
-		return fmt.Errorf("check cannot be combined with anti-doppler")
+		return "error.check_doppler"
 	}
 	if req.Doppler {
 		if req.Strength < 0 || req.Strength > 1 {
-			return fmt.Errorf("strength must be between 0 and 1")
+			return "error.strength"
 		}
 		if slices.ContainsFunc(items, func(it fileItem) bool { return !isMediaPath(it.input) }) {
-			return fmt.Errorf("anti-doppler requires video or audio files only")
+			return "error.doppler_media"
 		}
 	}
-	return nil
+	return ""
 }
 
 func parseProcessMode(mode, strategy string) (pipeline.Mode, dsp.DestroyStrategy, error) {
@@ -579,7 +602,7 @@ func (s *Service) ReuseInput(path string) error {
 		return fmt.Errorf("path is empty")
 	}
 	if st, err := os.Stat(path); err != nil || st.IsDir() {
-		return fmt.Errorf("input not found")
+		return s.errorf("error.not_found")
 	}
 	s.mu.Lock()
 	s.files = []fileItem{{input: path}}
@@ -590,9 +613,9 @@ func (s *Service) ReuseInput(path string) error {
 // ExportLogs writes a zip via a native save dialog.
 func (s *Service) ExportLogs() (string, error) {
 	if s.deps.Dialogs == nil {
-		return "", fmt.Errorf("dialogs unavailable")
+		return "", s.errorf("error.dialogs")
 	}
-	dest, err := s.deps.Dialogs.SaveLogs(s.ctx(), applog.DefaultExportName(time.Now()))
+	dest, err := s.deps.Dialogs.SaveLogs(s.ctx(), s.locale(), applog.DefaultExportName(time.Now()))
 	if err != nil || dest == "" {
 		return dest, err
 	}

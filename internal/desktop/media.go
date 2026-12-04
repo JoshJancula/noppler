@@ -93,10 +93,10 @@ func (s *Service) PreviewMedia(path string) (MediaPreviewDTO, error) {
 	}
 	ct := mediaType(abs)
 	if ct == "" {
-		return MediaPreviewDTO{}, fmt.Errorf("preview needs a video or audio file")
+		return MediaPreviewDTO{}, s.errorf("error.needs_media")
 	}
 	if st, err := os.Stat(abs); err != nil || st.IsDir() {
-		return MediaPreviewDTO{}, fmt.Errorf("file not found")
+		return MediaPreviewDTO{}, s.errorf("error.not_found")
 	}
 	tok, err := s.media.token(abs)
 	if err != nil {

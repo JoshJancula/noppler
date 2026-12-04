@@ -67,8 +67,9 @@ export function freqTicks(lo: number, hi: number): number[] {
   return [50, 100, 200, 300, 500, 1000, 2000, 3400, 5000, 8000].filter((f) => f >= lo && f <= hi);
 }
 
-export function freqLabel(hz: number): string {
-  return hz >= 1000 ? `${+(hz / 1000).toFixed(1)}k` : `${Math.round(hz)}`;
+export function freqLabel(hz: number, locale = "en"): string {
+  const fmt = new Intl.NumberFormat(locale, { maximumFractionDigits: hz >= 1000 ? 1 : 0, useGrouping: false });
+  return hz >= 1000 ? `${fmt.format(hz / 1000)}k` : fmt.format(hz);
 }
 
 /** Time ticks: about five round steps across the clip. */

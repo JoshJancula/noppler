@@ -18,13 +18,13 @@ type fakeDialogs struct {
 	scrubFiles []string
 }
 
-func (f fakeDialogs) OpenScrubFiles(context.Context) ([]string, error) {
+func (f fakeDialogs) OpenScrubFiles(context.Context, string) ([]string, error) {
 	return f.scrubFiles, nil
 }
-func (f fakeDialogs) SaveMedia(context.Context, string) (string, error) {
+func (f fakeDialogs) SaveMedia(context.Context, string, string) (string, error) {
 	return f.save, nil
 }
-func (f fakeDialogs) SaveLogs(context.Context, string) (string, error) { return f.logs, nil }
+func (f fakeDialogs) SaveLogs(context.Context, string, string) (string, error) { return f.logs, nil }
 
 type fakeEvents struct {
 	n        int
@@ -240,8 +240,8 @@ func TestDopplerOptions(t *testing.T) {
 	if destroy.Mono || destroy.Strength != 0.5 || !destroy.Decoy || destroy.Strategy != "warp" {
 		t.Fatalf("destroy settings not passed through: %+v", destroy)
 	}
-	if err := validateRun(RunRequest{Doppler: true, Strength: 1.5}, []fileItem{{input: "a.mp4"}}); err == nil {
-		t.Fatal("expected out-of-range strength to be rejected")
+	if key := validateRun(RunRequest{Doppler: true, Strength: 1.5}, []fileItem{{input: "a.mp4"}}); key != "error.strength" {
+		t.Fatalf("out-of-range strength: got %q", key)
 	}
 }
 

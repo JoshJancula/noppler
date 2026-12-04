@@ -15,14 +15,17 @@ import { TranslatePipe, TranslateService } from "@ngx-translate/core";
 import { LogPolicy } from "../../models/bridge";
 import { ApiService } from "../../services/api.service";
 import { FeedbackService } from "../../services/feedback.service";
-import { LocaleService } from "../../services/locale.service";
+import { LocaleService, SUPPORTED_LOCALES } from "../../services/locale.service";
 import { ThemePreference, ThemeService } from "../../services/theme.service";
 import {
   clampMatchIndex,
   highlightLogMatches,
+  LogHighlight,
 } from "./log-search";
+import { LogView, renderPrettyLog } from "./log-format";
 
 const LOG_POLL_MS = 15_000;
+const LOG_VIEW_KEY = "noppler.logView";
 const DEFAULT_POLICY: LogPolicy = {
   RetainDays: 14,
   MaxTotalMB: 25,
@@ -57,6 +60,7 @@ export class SettingsPage implements OnInit, OnDestroy {
   readonly version = signal("dev");
   readonly logText = signal("");
   readonly logQuery = signal("");
+  readonly logViewMode = signal<LogView>(readLogView());
   readonly matchIndex = signal(0);
   readonly live = signal(false);
   readonly retainDays = signal(DEFAULT_POLICY.RetainDays);
@@ -66,7 +70,8 @@ export class SettingsPage implements OnInit, OnDestroy {
   readonly policyBusy = signal(false);
   readonly policyOpen = signal(false);
 
-  readonly languages = [{ code: "en", labelKey: "settings.language.en" }];
+  readonly languages = SUPPORTED_LOCALES;
+  readonly logViews: readonly LogView[] = ["pretty", "raw"];
   readonly themes = [
     { value: "light", icon: "sunny-outline" },
     { value: "dark", icon: "moon-outline" },
@@ -83,18 +88,11 @@ export class SettingsPage implements OnInit, OnDestroy {
       this.maxTotalMB() !== this.policy().MaxTotalMB,
   );
 
-  readonly matchCount = computed(() =>
-    highlightLogMatches(this.logText(), this.logQuery(), 0).count,
-  );
+  readonly matchCount = computed(() => this.renderLog(this.logText(), -1).count);
 
-  readonly logHtml = computed((): SafeHtml => {
-    const { html } = highlightLogMatches(
-      this.logText(),
-      this.logQuery(),
-      this.matchIndex(),
-    );
-    return this.sanitizer.bypassSecurityTrustHtml(html);
-  });
+  readonly logHtml = computed((): SafeHtml =>
+    this.sanitizer.bypassSecurityTrustHtml(this.renderLog(this.logText(), this.matchIndex()).html),
+  );
 
   readonly hasLogText = computed(() => this.logText().length > 0);
 
@@ -319,12 +317,7 @@ export class SettingsPage implements OnInit, OnDestroy {
     const stickBottom =
       !searching && (!this.logTailReady || this.isNearBottom());
     this.logText.set(text);
-    this.matchIndex.set(
-      clampMatchIndex(
-        this.matchIndex(),
-        highlightLogMatches(text, this.logQuery(), 0).count,
-      ),
-    );
+    this.matchIndex.set(clampMatchIndex(this.matchIndex(), this.renderLog(text, -1).count));
     if (searching) {
       this.queueScrollToActive();
       return;
@@ -332,6 +325,30 @@ export class SettingsPage implements OnInit, OnDestroy {
     if (stickBottom) {
       this.queueScrollToBottom();
     }
+  }
+
+  setLogView(mode: LogView): void {
+    this.logViewMode.set(mode);
+    try {
+      localStorage.setItem(LOG_VIEW_KEY, mode);
+    } catch {
+      /* storage unavailable: the choice lasts for this session */
+    }
+    this.matchIndex.set(clampMatchIndex(this.matchIndex(), this.matchCount()));
+    if (this.logQuery().trim()) {
+      this.queueScrollToActive();
+    } else {
+      this.queueScrollToBottom();
+    }
+  }
+
+  // Both views count matches in the text they show, so the counts can differ.
+  private renderLog(text: string, activeIndex: number): LogHighlight {
+    const query = this.logQuery();
+    if (this.logViewMode() === "raw") {
+      return highlightLogMatches(text, query, activeIndex);
+    }
+    return renderPrettyLog(text, query, activeIndex, (ymd) => this.localeService.formatDay(ymd));
   }
 
   private isNearBottom(): boolean {
@@ -370,5 +387,13 @@ export class SettingsPage implements OnInit, OnDestroy {
     }
     const active = root.querySelector<HTMLElement>(".log-hit-active");
     active?.scrollIntoView({ block: "center", inline: "nearest" });
+  }
+}
+
+function readLogView(): LogView {
+  try {
+    return localStorage.getItem(LOG_VIEW_KEY) === "raw" ? "raw" : "pretty";
+  } catch {
+    return "pretty";
   }
 }

@@ -117,7 +117,7 @@
               }
             </ul>
             <div class="sc-card-actions">
-              <span class="sc-chip">{{ "scrub.selected" | translate: { count: files().length } }}</span>
+              <span class="sc-chip">{{ "scrub.selected" | plural: files().length }}</span>
               <ion-button type="button" fill="clear" [disabled]="busy()" (click)="addMoreFiles()">
                 <ion-icon slot="start" name="add-outline" aria-hidden="true"></ion-icon>
                 {{ "scrub.pick_more" | translate }}
@@ -259,31 +259,26 @@
         <h2 class="section-title" id="sc-results-label">{{ "scrub.results" | translate }}</h2>
         <div class="sc-summary">
           @if (successKind() === "analyze") {
-            <p class="sc-summary-main">{{ "analyze.summary" | translate: { files: analyzeResults().length } }}</p>
+            <p class="sc-summary-main">{{ "analyze.summary" | plural: analyzeResults().length }}</p>
           } @else if (successKind() === "inspect" || successKind() === "scrub") {
-            <p class="sc-summary-main">
-              {{
-                successTitleKey()
-                  | translate: { count: scrubSummary().items, files: scrubSummary().files }
-              }}
-            </p>
+            <p class="sc-summary-main">{{ scrubTitle() }}</p>
           } @else {
             <p class="sc-summary-main">{{ successTitleKey() | translate }}</p>
           }
           @if (scrubSummary().location && successKind() === "inspect") {
-            <span class="sc-pill sc-pill-warn">{{ "scrub.summary.location" | translate: { count: scrubSummary().location } }}</span>
+            <span class="sc-pill sc-pill-warn">{{ "scrub.summary.location" | plural: scrubSummary().location }}</span>
           }
           @if (analyzeResults().length && successKind() !== "analyze") {
-            <span class="sc-pill">{{ "analyze.summary" | translate: { files: analyzeResults().length } }}</span>
+            <span class="sc-pill">{{ "analyze.summary" | plural: analyzeResults().length }}</span>
           }
           @if (analyzeFailed()) {
-            <span class="sc-pill sc-pill-bad">{{ "analyze.summary_failed" | translate: { count: analyzeFailed() } }}</span>
+            <span class="sc-pill sc-pill-bad">{{ "analyze.summary_failed" | plural: analyzeFailed() }}</span>
           }
           @if (scrubSummary().failed) {
-            <span class="sc-pill sc-pill-bad">{{ "scrub.summary.failed" | translate: { count: scrubSummary().failed } }}</span>
+            <span class="sc-pill sc-pill-bad">{{ "scrub.summary.failed" | plural: scrubSummary().failed }}</span>
           }
           @if (scrubSummary().scrubbed && successKind() === "inspect") {
-            <span class="sc-pill sc-pill-ok">{{ "scrub.summary.scrubbed" | translate: { count: scrubSummary().scrubbed } }}</span>
+            <span class="sc-pill sc-pill-ok">{{ "scrub.summary.scrubbed" | plural: scrubSummary().scrubbed }}</span>
           }
         </div>
       </div>
@@ -485,7 +480,7 @@
             </p>
           } @else {
             <div class="sc-chips" [class.sc-chips-scrubbed]="reportScrubbed(r)">
-              <span class="sc-chip">{{ summaryKey(r) | translate: { count: itemCount(r) } }}</span>
+              <span class="sc-chip">{{ summaryKey(r) | plural: itemCount(r) }}</span>
               @for (g of groups(r); track g.Category) {
                 <span class="sc-chip" [class.sc-chip-location]="g.Category === 'location'">
                   <span class="sc-dot" aria-hidden="true"></span>
@@ -536,7 +531,7 @@
                     <h3 class="sc-group-title">{{ "scrub.category." + g.Category | translate }}</h3>
                     <dl class="sc-rows">
                       @for (it of g.Items; track it.Label) {
-                        <dt>{{ it.Label }}</dt>
+                        <dt>{{ scrubLabel(it.Label) }}</dt>
                         <dd>
                           @if (it.Value) {
                             <span class="sc-value">{{ it.Value }}</span>
@@ -691,7 +686,7 @@
                   <div class="an-finding an-finding-solo">
                     <span class="an-finding-hz">{{ a.MainsHz }} Hz</span>
                     <div class="an-finding-body">
-                      <span class="an-finding-text">{{ "analyze.mains" | translate: { hz: a.MainsHz, db: a.MainsExcessDB.toFixed(1) } }}</span>
+                      <span class="an-finding-text">{{ "analyze.mains" | translate: { hz: a.MainsHz, db: fixed(a.MainsExcessDB, 1) } }}</span>
                     </div>
                   </div>
                 }
@@ -746,26 +741,26 @@
             @if (n.confirmed) {
               <span [attr.title]="'analyze.passes_tip' | translate" class="sc-pill sc-pill-bad">
                 <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon>
-                {{ "analyze.passes_n" | translate: { count: n.confirmed } }}
+                {{ "analyze.passes_n" | plural: n.confirmed }}
               </span>
             }
             @if (n.possible) {
-              <span [attr.title]="'analyze.passes_possible_tip' | translate" class="sc-pill">{{ "analyze.passes_possible_n" | translate: { count: n.possible } }}</span>
+              <span [attr.title]="'analyze.passes_possible_tip' | translate" class="sc-pill">{{ "analyze.passes_possible_n" | plural: n.possible }}</span>
             }
           }
           @if (noiseCounts(a); as m) {
             @if (m.swells) {
               <span [attr.title]="'analyze.noise_tip' | translate" class="sc-pill sc-pill-bad">
                 <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon>
-                {{ "analyze.noise_n" | translate: { count: m.swells } }}
+                {{ "analyze.noise_n" | plural: m.swells }}
               </span>
             }
             @if (m.rumbles) {
-              <span [attr.title]="'analyze.rumble_tip' | translate" class="sc-pill">{{ "analyze.rumble_n" | translate: { count: m.rumbles } }}</span>
+              <span [attr.title]="'analyze.rumble_tip' | translate" class="sc-pill">{{ "analyze.rumble_n" | plural: m.rumbles }}</span>
             }
           }
           @if (a.Aircraft?.length) {
-            <span [attr.title]="'analyze.aircraft_tip' | translate" class="sc-pill">{{ "analyze.aircraft_n" | translate: { count: a.Aircraft.length } }}</span>
+            <span [attr.title]="'analyze.aircraft_tip' | translate" class="sc-pill">{{ "analyze.aircraft_n" | plural: a.Aircraft.length }}</span>
           }
         }
       </ng-template>
@@ -787,7 +782,7 @@
           </h3>
           <div class="an-section-meta">
             @if (count) {
-              <span class="an-section-count">{{ "analyze.section.count" | translate: { count } }}</span>
+              <span class="an-section-count">{{ "analyze.section.count" | plural: count }}</span>
               <ion-button
                 type="button"
                 fill="clear"
@@ -924,7 +919,7 @@
                     </span>
                     @if (entry.Action === "analyze") {
                       <div class="sc-chips history-chips">
-                        <span class="sc-chip">{{ "analyze.history_passes" | translate: { count: entry.Items } }}</span>
+                        <span class="sc-chip">{{ "analyze.history_passes" | plural: entry.Items }}</span>
                       </div>
                     }
                     @if (historyHasSummary(entry)) {
@@ -934,7 +929,7 @@
                             (entry.Action === "scrub" || entry.Action === "both"
                               ? "scrub.removed_n"
                               : "scrub.found_n"
-                            ) | translate: { count: entry.Items }
+                            ) | plural: entry.Items
                           }}
                         </span>
                         @for (c of historyCategories; track c) {

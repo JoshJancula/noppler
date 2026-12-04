@@ -299,9 +299,12 @@
 
 .log-search-wrap {
   position: relative;
-  flex: 1 1 auto;
-  width: 100%;
+  flex: 1 1 16rem;
   min-width: 0;
+}
+
+.log-view-toggle {
+  flex: 0 0 auto;
 }
 
 .log-search {
@@ -355,6 +358,19 @@
   align-items: center;
   gap: var(--n-space-1);
   flex: 0 0 auto;
+}
+
+// The counter's text changes as the user types, so its slot keeps one width;
+// otherwise the search box resizes on every keystroke.
+.log-match-count {
+  min-width: 9rem;
+  text-align: end;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.log-match-nav-idle {
+  display: none;
 }
 
 @media (max-width: 820px) {
@@ -502,6 +518,110 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   word-break: break-word;
+}
+
+.log-view-pretty .log-view-body {
+  white-space: normal;
+}
+
+.log-day {
+  position: sticky;
+  top: calc(-1 * var(--n-space-3));
+  z-index: 1;
+  margin: var(--n-space-3) 0 var(--n-space-1);
+  padding: var(--n-space-1) 0;
+  border-bottom: var(--n-line) solid var(--n-divider);
+  background: var(--n-surface-sunken);
+  color: var(--n-muted);
+  font-family: var(--n-font-sans);
+  font-size: var(--n-text-xs);
+  font-weight: var(--n-weight-semibold);
+  letter-spacing: var(--n-tracking-label);
+}
+
+.log-day:first-child {
+  margin-top: 0;
+}
+
+.log-line {
+  display: grid;
+  grid-template-columns: auto 3.25rem minmax(0, 1fr);
+  column-gap: var(--n-space-3);
+  align-items: baseline;
+  padding: 0.15rem var(--n-space-2);
+  margin-inline: calc(-1 * var(--n-space-2));
+  border-radius: var(--n-radius-sm);
+}
+
+.log-line:hover {
+  background: var(--n-surface-hover);
+}
+
+.log-line-raw {
+  display: block;
+  white-space: pre-wrap;
+  color: var(--n-muted);
+}
+
+.log-time {
+  color: var(--n-quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+.log-level {
+  justify-self: start;
+  padding: 0 0.35rem;
+  border-radius: var(--n-radius-sm);
+  font-size: 0.85em;
+  font-weight: var(--n-weight-semibold);
+  letter-spacing: 0.04em;
+  color: var(--n-muted);
+  background: color-mix(in srgb, var(--n-muted) 14%, transparent);
+}
+
+.log-body {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.log-event {
+  color: var(--n-fg);
+  font-weight: var(--n-weight-semibold);
+}
+
+.log-note {
+  color: var(--n-fg);
+}
+
+.log-key,
+.log-eq {
+  color: var(--n-quiet);
+}
+
+.log-val {
+  color: var(--n-cool);
+}
+
+.log-lvl-debug {
+  opacity: 0.75;
+}
+
+.log-lvl-warn {
+  background: color-mix(in srgb, var(--n-warn) 8%, transparent);
+}
+
+.log-lvl-warn .log-level {
+  color: var(--n-warn-text);
+  background: color-mix(in srgb, var(--n-warn) 22%, transparent);
+}
+
+.log-lvl-error {
+  background: color-mix(in srgb, var(--n-danger) 10%, transparent);
+}
+
+.log-lvl-error .log-level {
+  color: var(--n-danger);
+  background: color-mix(in srgb, var(--n-danger) 22%, transparent);
 }
 
 .log-view .log-hit {
