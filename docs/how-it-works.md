@@ -45,12 +45,13 @@ reproducible tests only.
   and depth with it. `warp` bends it along a slow random path over a noise
   bed, which a voice survives; but a steady tone the removal missed still
   shows in a long average, and a removed pass can leave its curve a little
-  emptier than its surroundings. `auto` (default) keeps the band where the
-  classifier hears speech and no vehicle, removing only what was detected
-  there, and uses the `noise` fill elsewhere and below the lowest voice
-  pitch (65 Hz);
-  a vehicle the classifier does not hear under a voice, and detection
-  misses, stays in. `--strength` (0-1, default 0.85)
+  emptier than its surroundings. `auto` (default), where the classifier
+  hears speech and no vehicle, keeps only the voice's own loud bins (12 dB
+  over the background), removing what was detected there, and uses the
+  `noise` fill for the quieter bins between them, everywhere else, and below
+  the lowest voice pitch (65 Hz). A vehicle under a voice that detection
+  misses stays in only where it is about as loud as the voice.
+  `--strength` (0-1, default 0.85)
   sets how loud the noise is and how far `warp` bends.
 - Both modes average stereo to mono by default. The time and level difference
   between two microphones can give a passing source's bearing.

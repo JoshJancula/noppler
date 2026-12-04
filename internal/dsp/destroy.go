@@ -22,14 +22,15 @@ const (
 	// still peaks in a time average, and a removed pass's refill can leave
 	// its curve emptier than its surroundings.
 	StrategyWarp DestroyStrategy = "warp"
-	// StrategyAuto (the default) keeps the band as found where a learned
-	// classifier hears speech and no vehicle, so only what was detected there (passes,
-	// steady lines, ground reflection) is removed, and replaces it with noise
-	// everywhere else, crossfading over destroyAutoFadeSec. Below
-	// voiceFloorHz it is noise throughout. Warp under speech
-	// cost the voice 6-9 dB in 80-500 Hz on real speech clips (its random
-	// phase per frame partly cancels across overlapping frames); a pass under
-	// a voice that detection misses is left in.
+	// StrategyAuto (the default) keeps the voice's own bins (destroyVoiceKeep)
+	// where a learned classifier hears speech and no vehicle, removing only
+	// what was detected there (passes, steady lines, ground reflection), and
+	// replaces the rest of the band with noise, crossfading over
+	// destroyAutoFadeSec. Below voiceFloorHz it is noise throughout. Warp under
+	// speech cost the voice 6-9 dB in 80-500 Hz on real speech clips (its
+	// random phase per frame partly cancels across overlapping frames); a pass
+	// under a voice that detection misses is left in only where it is as loud
+	// as the voice.
 	StrategyAuto DestroyStrategy = "auto"
 )
 
@@ -43,6 +44,14 @@ const (
 	destroyAutoHoldSec = 1.5
 	destroyAutoFadeSec = 1.0
 )
+
+// destroyVoiceKeep: under speech, auto keeps only the bins standing this far
+// (12 dB) over the band's ambient level, the voice's own harmonics; the
+// quieter bins between them, where a faint pass hides, get the noise. On the
+// quick real-clip set, vehicle clips still confirming a pass after auto fell
+// from 29 to 23 of 150, and speech kept 0.73 of its 80-500 Hz energy
+// (median) instead of 0.81.
+const destroyVoiceKeep = 3.98
 
 // Constants below are tuning knobs, not hidden behaviour: see destroy.go docs.
 const (
@@ -301,6 +310,10 @@ func Destroy(in PCM, opt DestroyOptions) (PCM, error) {
 				w *= complex(ola*(0.5+0.5*rng.float()), 0) // levels near the band's own
 				return w + complex(0.5*level*shape[b-loBin]*rng.rayleigh(), 0)*rng.phasor()
 			}
+			voiced := func(b int) bool {
+				m := math.Hypot(real(orig[b]), imag(orig[b]))
+				return m > destroyVoiceKeep*env[f]*shape[b-loBin]
+			}
 			for b := loBin; b <= hiBin; b++ {
 				var v complex128
 				switch {
@@ -308,7 +321,7 @@ func Destroy(in PCM, opt DestroyOptions) (PCM, error) {
 					v = noise(b)
 				case opt.Strategy == StrategyWarp:
 					v = bent(b)
-				case b < voiceBin || share[f] <= 0:
+				case b < voiceBin || share[f] <= 0 || !voiced(b):
 					v = noise(b)
 				case share[f] >= 1:
 					v = orig[b]
