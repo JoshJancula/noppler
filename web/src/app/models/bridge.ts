@@ -236,6 +236,43 @@ export interface MediaPreview {
   Video: boolean;
 }
 
+/** A box in upright, full-resolution photo pixels. Right and bottom edges are exclusive. */
+export interface RedactBox {
+  X: number;
+  Y: number;
+  Width: number;
+  Height: number;
+}
+
+export type RedactDetection = "suggestions" | "none" | "unavailable";
+
+/** A photo opened from the remembered file list for redaction. */
+export interface Redaction {
+  SessionID: string;
+  /** File name only, for display. */
+  Name: string;
+  Width: number;
+  Height: number;
+  /** Base64 JPEG for display only; exports are rendered by Go from the original. */
+  Preview: string;
+  PreviewWidth: number;
+  PreviewHeight: number;
+  /** Suggested boxes. */
+  Masks: RedactBox[];
+  Detection: RedactDetection;
+  /** HEIC photos are saved as JPEG. */
+  OutputFormat: "jpeg" | "png";
+}
+
+/** A saved redacted copy. Path is "" when the save dialog was cancelled. */
+export interface RedactSaved {
+  Path: string;
+  /** Base64 JPEG decoded from the file as written; may be empty if it could not be read back. */
+  Preview: string;
+  PreviewWidth: number;
+  PreviewHeight: number;
+}
+
 export interface Bridge {
   SelectFiles: () => Promise<FileItem[]>;
   AddFiles: () => Promise<FileItem[]>;
@@ -260,6 +297,10 @@ export interface Bridge {
   GetVersion: () => Promise<string>;
   Platform: () => Promise<string>;
   SetLocale: (lang: string) => Promise<void>;
+  /** Opens the remembered file at index; closes any photo opened before. */
+  OpenRedaction: (index: number) => Promise<Redaction>;
+  ExportRedaction: (sessionID: string, masks: RedactBox[]) => Promise<RedactSaved>;
+  CloseRedaction: (sessionID: string) => Promise<void>;
 }
 
 export interface LogPolicy {

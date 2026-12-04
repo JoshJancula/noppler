@@ -2,6 +2,7 @@ package paths
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -94,5 +95,70 @@ func TestWriteAtomic(t *testing.T) {
 	}
 	if entries, _ := os.ReadDir(filepath.Dir(dest)); len(entries) != 1 {
 		t.Fatalf("temp file left behind: %v", entries)
+	}
+}
+
+func TestWriteNew(t *testing.T) {
+	noLinks := func(string, string) error { return &os.LinkError{Op: "link", Err: errors.ErrUnsupported} }
+	for _, c := range []struct {
+		name string
+		link func(string, string) error
+	}{{"hard link", os.Link}, {"no hard links", noLinks}} {
+		t.Run(c.name, func(t *testing.T) {
+			link = c.link
+			t.Cleanup(func() { link = os.Link })
+			dir := t.TempDir()
+			dest := filepath.Join(dir, "out.jpg")
+			var checked string
+			check := func(staged string) error {
+				b, err := os.ReadFile(staged)
+				checked = string(b)
+				return err
+			}
+			if err := WriteNew(dest, 0o644, strings.NewReader("first"), check); err != nil {
+				t.Fatal(err)
+			}
+			if b, _ := os.ReadFile(dest); string(b) != "first" || checked != "first" {
+				t.Fatalf("dest %q, checked %q", b, checked)
+			}
+			err := WriteNew(dest, 0o644, strings.NewReader("second"), nil)
+			if !errors.Is(err, fs.ErrExist) {
+				t.Fatalf("existing dest: %v", err)
+			}
+			if b, _ := os.ReadFile(dest); string(b) != "first" {
+				t.Fatal("an existing file was replaced")
+			}
+			assertOnly(t, dir, "out.jpg")
+		})
+	}
+}
+
+func TestWriteNewFailures(t *testing.T) {
+	dir := t.TempDir()
+	dest := filepath.Join(dir, "out.png")
+	if err := WriteNew(dest, 0o644, iotest.ErrReader(errors.New("boom")), nil); err == nil {
+		t.Fatal("expected read error")
+	}
+	bad := errors.New("verify failed")
+	if err := WriteNew(dest, 0o644, strings.NewReader("x"), func(string) error { return bad }); !errors.Is(err, bad) {
+		t.Fatalf("got %v", err)
+	}
+	assertOnly(t, dir)
+}
+
+// assertOnly fails unless dir holds exactly the named files, so no staged
+// file is left behind.
+func assertOnly(t *testing.T, dir string, names ...string) {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, e := range entries {
+		got = append(got, e.Name())
+	}
+	if strings.Join(got, ",") != strings.Join(names, ",") {
+		t.Fatalf("dir holds %v, want %v", got, names)
 	}
 }

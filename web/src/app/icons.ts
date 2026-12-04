@@ -1,8 +1,11 @@
 import { addIcons } from "ionicons";
 import {
+  addCircleOutline,
   addOutline,
   alertCircleOutline,
   analyticsOutline,
+  arrowBackOutline,
+  arrowRedoOutline,
   arrowUndoOutline,
   brushOutline,
   checkmarkCircleOutline,
@@ -26,8 +29,11 @@ import {
   moonOutline,
   nuclearOutline,
   playOutline,
+  playSkipForwardOutline,
   pulseOutline,
   refreshOutline,
+  removeCircleOutline,
+  scanOutline,
   searchOutline,
   settingsOutline,
   sunnyOutline,
@@ -40,9 +46,12 @@ import {
 /** Register the outline icons used across the desktop UI. */
 export function registerIcons(): void {
   addIcons({
+    addCircleOutline,
     addOutline,
     alertCircleOutline,
     analyticsOutline,
+    arrowBackOutline,
+    arrowRedoOutline,
     arrowUndoOutline,
     brushOutline,
     checkmarkCircleOutline,
@@ -66,8 +75,11 @@ export function registerIcons(): void {
     moonOutline,
     nuclearOutline,
     playOutline,
+    playSkipForwardOutline,
     pulseOutline,
     refreshOutline,
+    removeCircleOutline,
+    scanOutline,
     searchOutline,
     settingsOutline,
     sunnyOutline,

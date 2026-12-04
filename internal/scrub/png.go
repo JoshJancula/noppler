@@ -65,7 +65,7 @@ func stripPNG(in []byte, keepOrientation bool) ([]byte, []Finding, error) {
 			kw, rest, _ := bytes.Cut(data, []byte{0})
 			var text []byte
 			if len(rest) > 1 {
-				text = inflateCapped(rest[1:])
+				text = inflateCapped(rest[1:], 1<<20)
 			}
 			findings = append(findings, textFindings("png:"+typ, string(kw), text)...)
 		case "iTXt":
@@ -117,17 +117,19 @@ func parseITXt(data []byte) (string, []byte) {
 	_, rest, _ = bytes.Cut(rest, []byte{0}) // language tag
 	_, rest, _ = bytes.Cut(rest, []byte{0}) // translated keyword
 	if compressed {
-		return string(kw), inflateCapped(rest)
+		return string(kw), inflateCapped(rest, 1<<20)
 	}
 	return string(kw), rest
 }
 
-func inflateCapped(b []byte) []byte {
+// inflateCapped returns at most limit bytes of zlib data, or nil when the
+// stream does not start.
+func inflateCapped(b []byte, limit int64) []byte {
 	r, err := zlib.NewReader(bytes.NewReader(b))
 	if err != nil {
 		return nil
 	}
 	defer func() { _ = r.Close() }()
-	out, _ := io.ReadAll(io.LimitReader(r, 1<<20))
+	out, _ := io.ReadAll(io.LimitReader(r, limit))
 	return out
 }

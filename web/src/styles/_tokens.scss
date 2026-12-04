@@ -148,6 +148,11 @@
   --n-chart-curve: #256abf;
   --n-chart-band: color-mix(in srgb, var(--n-amber-500) 14%, transparent);
 
+  /* Redaction editor: boxes show what will be covered, solid in the export. */
+  --n-redact-fill: color-mix(in srgb, #000 78%, transparent);
+  --n-redact-edge: color-mix(in srgb, #fff 75%, transparent);
+  --n-redact-stage: var(--n-surface-sunken);
+
   --n-fg: var(--n-ink-900);
   --n-muted: var(--n-ink-500);
   --n-quiet: var(--n-ink-400);
@@ -238,6 +243,11 @@
   --n-chart-heat: var(--n-amber-300);
   --n-chart-curve: #3987e5;
   --n-chart-band: color-mix(in srgb, var(--n-amber-400) 12%, transparent);
+
+  /* Redaction editor: boxes show what will be covered, solid in the export. */
+  --n-redact-fill: color-mix(in srgb, #000 78%, transparent);
+  --n-redact-edge: color-mix(in srgb, #fff 75%, transparent);
+  --n-redact-stage: var(--n-surface-sunken);
 
   --n-fg: #f1f0ea;
   --n-muted: var(--n-ink-400);

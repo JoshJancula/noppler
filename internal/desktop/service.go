@@ -34,6 +34,9 @@ type Dialogs interface {
 	OpenScrubFiles(ctx context.Context, lang string) ([]string, error)
 	SaveMedia(ctx context.Context, lang, defaultName string) (string, error)
 	SaveLogs(ctx context.Context, lang, defaultName string) (string, error)
+	// SavePhoto picks where a redacted photo goes. defaultPath is the
+	// suggested folder and name; format ("jpeg" or "png") sets the filter.
+	SavePhoto(ctx context.Context, lang, defaultPath, format string) (string, error)
 }
 
 // Events emits progress and diagnostics updates to the UI.
@@ -76,6 +79,8 @@ type Service struct {
 	busy   bool
 	media  mediaTokens
 	lang   atomic.Pointer[string]
+	// redaction is the one open photo, or nil.
+	redaction *redaction
 
 	// analyze runs one file's analysis; nil uses pipeline.Analyze.
 	analyze func(context.Context, pipeline.AnalyzeOptions) (pipeline.AnalyzeResult, error)

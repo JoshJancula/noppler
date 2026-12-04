@@ -1,0 +1,339 @@
+@use "mixins" as *;
+
+// Redaction editor. Boxes are positioned in percentages of the photo, so the
+// stage can be zoomed and the window resized without moving them.
+.re {
+  display: grid;
+  gap: var(--n-space-4);
+  --re-view-h: min(68vh, 56rem);
+}
+
+.re-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--n-space-2) var(--n-space-3);
+}
+
+.re-back {
+  margin: 0;
+}
+
+.re-title {
+  display: flex;
+  flex: 1 1 12rem;
+  align-items: baseline;
+  gap: var(--n-space-3);
+  min-width: 0;
+}
+
+.re-position {
+  flex: 0 0 auto;
+  color: var(--n-muted);
+  font-size: var(--n-text-sm);
+}
+
+.re-name {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--n-text-lg);
+  font-weight: var(--n-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.re-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--n-space-1);
+
+  ion-button {
+    margin: 0;
+  }
+}
+
+.re-tools-gap {
+  width: var(--n-space-3);
+}
+
+.re-save {
+  margin-inline-start: var(--n-space-2);
+}
+
+.re-notes {
+  display: grid;
+  gap: var(--n-space-2);
+}
+
+.re-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--n-space-2);
+  margin: 0;
+  color: var(--n-muted);
+  font-size: var(--n-text-md);
+  line-height: var(--n-leading-snug);
+
+  ion-icon {
+    flex: 0 0 auto;
+    margin-top: 0.15em;
+    font-size: 1.1em;
+  }
+}
+
+.re-note-warn {
+  color: var(--n-warn-text);
+}
+
+.re-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
+  gap: var(--n-space-4);
+  align-items: start;
+}
+
+.re-viewport {
+  display: flex;
+  height: var(--re-view-h);
+  overflow: auto;
+  border: var(--n-line) solid var(--n-border);
+  border-radius: var(--n-radius-lg);
+  background: var(--n-redact-stage);
+  container-type: size;
+}
+
+.re-stage {
+  position: relative;
+  flex: none;
+  // Fit inside the viewport, then zoom; auto margins centre it and keep every
+  // edge reachable by scrolling when it is larger than the viewport.
+  width: calc(min(100cqw, 100cqh * var(--re-aspect)) * var(--re-zoom));
+  aspect-ratio: var(--re-aspect);
+  margin: auto;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+
+  &.is-locked {
+    cursor: progress;
+    pointer-events: none;
+  }
+}
+
+.re-photo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.re-mask {
+  position: absolute;
+  box-sizing: border-box;
+  border: var(--n-line) solid var(--n-redact-edge);
+  background: var(--n-redact-fill);
+  cursor: move;
+
+  &.is-selected {
+    @include focus-ring;
+    outline-offset: 0;
+  }
+
+  &.is-draft {
+    border-style: dashed;
+    pointer-events: none;
+  }
+}
+
+.re-handle {
+  position: absolute;
+  width: 0.75rem;
+  height: 0.75rem;
+  border: var(--n-line) solid var(--n-redact-edge);
+  border-radius: var(--n-radius-sm);
+  background: var(--n-accent);
+  transform: translate(-50%, -50%);
+
+  &[data-corner="nw"] {
+    left: 0;
+    top: 0;
+    cursor: nwse-resize;
+  }
+
+  &[data-corner="ne"] {
+    left: 100%;
+    top: 0;
+    cursor: nesw-resize;
+  }
+
+  &[data-corner="sw"] {
+    left: 0;
+    top: 100%;
+    cursor: nesw-resize;
+  }
+
+  &[data-corner="se"] {
+    left: 100%;
+    top: 100%;
+    cursor: nwse-resize;
+  }
+}
+
+.re-list {
+  display: grid;
+  gap: var(--n-space-3);
+  max-height: var(--re-view-h);
+  overflow: auto;
+  align-content: start;
+}
+
+.re-add {
+  margin: 0;
+}
+
+.re-empty {
+  margin: 0;
+  color: var(--n-muted);
+  font-size: var(--n-text-sm);
+}
+
+.re-boxes {
+  display: grid;
+  gap: var(--n-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.re-box {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--n-space-1);
+  padding: var(--n-space-2) var(--n-space-3);
+  border: var(--n-line) solid var(--n-border);
+  border-radius: var(--n-radius-md);
+  background: var(--n-option-bg);
+  box-shadow: var(--n-shadow-card);
+
+  &.is-selected {
+    border-color: var(--n-accent);
+    background: var(--n-selected);
+  }
+}
+
+.re-box-fields {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--n-space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.re-box-title {
+  grid-column: 1 / -1;
+  padding: 0;
+  font-size: var(--n-text-sm);
+  font-weight: var(--n-weight-semibold);
+}
+
+.re-field {
+  display: grid;
+  gap: var(--n-space-1);
+  min-width: 0;
+}
+
+.re-field-label {
+  color: var(--n-muted);
+  font-size: var(--n-text-xs);
+}
+
+.re-field-input {
+  @include field(2rem);
+  padding: 0 var(--n-space-2);
+  font-family: var(--n-font-mono);
+  font-size: var(--n-text-sm);
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+}
+
+.re-box-delete {
+  margin: 0;
+}
+
+@media (max-width: 900px) {
+  .re-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .re-list {
+    max-height: min(18rem, 34vh);
+  }
+}
+
+// Results after a review: each saved copy, decoded from the file as written.
+.rd-reminder {
+  margin-block: var(--n-space-2);
+}
+
+.rd-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+  align-items: start;
+  gap: var(--n-space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rd-card {
+  display: grid;
+  align-content: start;
+  gap: var(--n-space-3);
+  padding: var(--n-space-3);
+  border: var(--n-line) solid var(--n-border);
+  border-radius: var(--n-radius-lg);
+  background: var(--n-option-bg);
+  box-shadow: var(--n-shadow-card);
+
+  &.is-muted {
+    color: var(--n-muted);
+  }
+}
+
+.rd-preview {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: min(60vh, 40rem);
+  object-fit: contain;
+  border-radius: var(--n-radius-md);
+  background: var(--n-redact-stage);
+}
+
+.rd-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--n-space-2);
+
+  ion-button {
+    margin: 0;
+  }
+}
+
+.rd-name {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--n-font-mono);
+  font-size: var(--n-text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

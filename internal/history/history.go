@@ -26,6 +26,9 @@ const (
 	// ActionAnalyze is a read-only audio cue report; Items holds the number
 	// of Doppler passes found.
 	ActionAnalyze = "analyze"
+	// ActionRedact is a photo saved with boxes over faces. Box positions are
+	// never stored.
+	ActionRedact = "redact"
 )
 
 // Entry is one finished job. Metadata summaries store counts only — never values.
@@ -33,7 +36,7 @@ type Entry struct {
 	ID         string `json:"id"`
 	Input      string `json:"input"`
 	Output     string `json:"output,omitempty"`
-	Action     string `json:"action"` // inspect | scrub | doppler | both | analyze
+	Action     string `json:"action"` // inspect | scrub | doppler | both | analyze | redact
 	Mode       string `json:"mode,omitempty"`
 	Strategy   string `json:"strategy,omitempty"`
 	Kind       string `json:"kind,omitempty"` // image | audio | video

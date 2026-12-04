@@ -52,4 +52,7 @@ web/dist/
 
 # Release archives (scripts/build/package-release.sh)
 /dist/
+
+# Local ffmpeg builds and their sources (scripts/build/build-ffmpeg.sh)
+/build/
 __pycache__/

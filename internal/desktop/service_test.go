@@ -16,6 +16,8 @@ import (
 type fakeDialogs struct {
 	save, logs string
 	scrubFiles []string
+	// savePhoto answers SavePhoto.
+	savePhoto func(defaultPath, format string) string
 }
 
 func (f fakeDialogs) OpenScrubFiles(context.Context, string) ([]string, error) {
@@ -25,6 +27,12 @@ func (f fakeDialogs) SaveMedia(context.Context, string, string) (string, error) 
 	return f.save, nil
 }
 func (f fakeDialogs) SaveLogs(context.Context, string, string) (string, error) { return f.logs, nil }
+func (f fakeDialogs) SavePhoto(_ context.Context, _, def, format string) (string, error) {
+	if f.savePhoto == nil {
+		return "", nil
+	}
+	return f.savePhoto(def, format), nil
+}
 
 type fakeEvents struct {
 	n        int

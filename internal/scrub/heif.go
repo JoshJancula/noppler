@@ -78,16 +78,7 @@ type extent struct{ off, n int }
 // so every offset in the file stays valid and image data is untouched.
 // Orientation in HEIF lives in irot/imir properties, not Exif, so it is kept.
 func stripHEIF(in []byte) ([]byte, []Finding, error) {
-	top, err := readBoxes(in, 0, len(in))
-	if err != nil {
-		return nil, nil, err
-	}
-	i := slices.IndexFunc(top, func(b isoBox) bool { return b.typ == "meta" })
-	if i < 0 {
-		return nil, nil, fmt.Errorf("scrub: HEIF has no meta box")
-	}
-	meta := &top[i]
-	children, err := readBoxes(in, meta.body+4, meta.end)
+	children, err := heifMeta(in)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -159,6 +150,22 @@ func stripHEIF(in []byte) ([]byte, []Finding, error) {
 		}
 	}
 	return out, findings, nil
+}
+
+// heifMeta returns the boxes inside the top-level meta box.
+func heifMeta(in []byte) ([]isoBox, error) {
+	top, err := readBoxes(in, 0, len(in))
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(top, func(b isoBox) bool { return b.typ == "meta" })
+	if i < 0 {
+		return nil, fmt.Errorf("scrub: HEIF has no meta box")
+	}
+	if top[i].body+4 > top[i].end {
+		return nil, fmt.Errorf("scrub: short HEIF meta box")
+	}
+	return readBoxes(in, top[i].body+4, top[i].end)
 }
 
 func parseIINF(b []byte) ([]heifItem, error) {

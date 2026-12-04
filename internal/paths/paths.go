@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -145,6 +146,62 @@ func WriteAtomic(dest string, perm os.FileMode, r io.Reader) error {
 	}
 	if err != nil {
 		_ = os.Remove(tmp.Name())
+	}
+	return err
+}
+
+// link is os.Link; tests replace it to simulate a volume without hard links.
+var link = os.Link
+
+// WriteNew writes r to dest without ever replacing a file. It stages a temp
+// file beside dest with mode perm, runs check on the staged path when check
+// is set, then hard-links the staged file to dest, which fails if dest
+// exists. Where the volume has no hard links it creates dest exclusively and
+// copies, removing dest if the copy fails. The staged file is always
+// removed. When dest exists the error wraps fs.ErrExist.
+func WriteNew(dest string, perm os.FileMode, r io.Reader, check func(staged string) error) error {
+	tmp, err := os.CreateTemp(filepath.Dir(dest), ".noppler-*"+filepath.Ext(dest))
+	if err != nil {
+		return err
+	}
+	staged := tmp.Name()
+	defer func() { _ = os.Remove(staged) }()
+	_, err = io.Copy(tmp, r)
+	if err == nil {
+		err = tmp.Chmod(perm)
+	}
+	if closeErr := tmp.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil && check != nil {
+		err = check(staged)
+	}
+	if err != nil {
+		return err
+	}
+	if err = link(staged, dest); err == nil || errors.Is(err, fs.ErrExist) {
+		return err
+	}
+	return copyNew(staged, dest, perm)
+}
+
+// copyNew copies src to a dest that must not exist yet.
+func copyNew(src, dest string, perm os.FileMode) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = in.Close() }()
+	out, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, in)
+	if closeErr := out.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		_ = os.Remove(dest)
 	}
 	return err
 }

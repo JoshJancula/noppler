@@ -8,6 +8,7 @@
 @use "./styles/error-modal";
 @use "./styles/confirm-modal";
 @use "./styles/scrub";
+@use "./styles/redact";
 
 ion-app {
   display: block;

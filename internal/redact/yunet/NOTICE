@@ -1,0 +1,13 @@
+weights.f32 is derived from YuNet by Shiqi Yu
+(https://github.com/opencv/opencv_zoo, models/face_detection_yunet,
+face_detection_yunet_2023mar.onnx, sha256
+8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4), licensed
+under the MIT License (see LICENSE in this directory). The training code is
+https://github.com/ShiqiYu/libfacedetection.train (BSD 3-Clause).
+
+Changes made to the original work: the convolution weights and biases were
+extracted in graph order as little-endian float32. The facial landmark head
+was left out. No weights were retrained or altered.
+
+YuNet was trained on the WIDER FACE dataset
+(http://shuoyang1213.me/WIDERFACE/). No dataset images are included.

@@ -1,5 +1,16 @@
 import { NgTemplateOutlet } from "@angular/common";
-import { Component, OnDestroy, OnInit, computed, inject, signal } from "@angular/core";
+import {
+  Component,
+  ElementRef,
+  Injector,
+  OnDestroy,
+  OnInit,
+  afterNextRender,
+  computed,
+  inject,
+  signal,
+  viewChild,
+} from "@angular/core";
 import { IonButton, IonIcon, IonLabel, IonModal, IonPopover, IonProgressBar, IonSegment, IonSegmentButton, IonToggle } from "@ionic/angular";
 import { TranslatePipe, TranslateService } from "@ngx-translate/core";
 import {
@@ -8,17 +19,23 @@ import {
   FileItem,
   HistoryEntry,
   ProgressEvent as PipelineProgress,
+  Redaction,
+  RedactSaved,
   RunRequest,
   RunResult,
   ScrubGroup,
   ScrubResult,
 } from "../../models/bridge";
 import { AudioChartsComponent } from "../../components/audio-charts/audio-charts.component";
+import { RedactEditorComponent } from "../../components/redact-editor/redact-editor.component";
 import { mediaKind } from "../../components/audio-charts/chart-math";
 import { ApiService } from "../../services/api.service";
 import { PluralPipe } from "../../pipes/plural.pipe";
 import { FeedbackService } from "../../services/feedback.service";
 import { LocaleService } from "../../services/locale.service";
+
+/** Photos the redaction editor can open; output is JPEG or PNG. */
+const REDACT_EXT = new Set(["jpg", "jpeg", "png", "heic", "heif"]);
 
 const IMAGE_EXT = new Set([
   "jpg",
@@ -30,7 +47,15 @@ const IMAGE_EXT = new Set([
   "avif",
 ]);
 
-type PageView = "form" | "success";
+type PageView = "form" | "success" | "redact" | "redacted";
+
+/** One photo's outcome in a redaction review. */
+export interface RedactResult {
+  /** The source file's name. */
+  readonly name: string;
+  readonly outcome: "saved" | "skipped" | "failed";
+  readonly saved?: RedactSaved;
+}
 type StrengthLevel = "gentle" | "standard" | "strong";
 
 // 0 lets the backend pick its default (0.85).
@@ -93,6 +118,7 @@ function roundDistance(m: number): number {
     IonToggle,
     NgTemplateOutlet,
     PluralPipe,
+    RedactEditorComponent,
     TranslatePipe,
   ],
   templateUrl: "./process.page.html",
@@ -102,6 +128,9 @@ export class ProcessPage implements OnInit, OnDestroy {
   private readonly feedback = inject(FeedbackService);
   private readonly translate = inject(TranslateService);
   private readonly locale = inject(LocaleService);
+  private readonly injector = inject(Injector);
+  private readonly redactEditor = viewChild(RedactEditorComponent);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private unsub: (() => void) | null = null;
 
   readonly view = signal<PageView>("form");
@@ -122,6 +151,21 @@ export class ProcessPage implements OnInit, OnDestroy {
   readonly decoy = signal(false);
   readonly mono = signal(true);
   readonly busy = signal(false);
+  readonly redact = signal(false);
+  /** The photo open in the redaction editor. */
+  readonly redaction = signal<Redaction | null>(null);
+  readonly redactOpening = signal(false);
+  /** File-list indices the editor steps through, and where it is. */
+  readonly redactQueue = signal<readonly number[]>([]);
+  readonly redactPos = signal(0);
+  readonly redactPosition = computed(() => ({ n: this.redactPos() + 1, total: this.redactQueue().length }));
+  /** What happened to each photo in the review, in list order. */
+  readonly redactResults = signal<readonly RedactResult[]>([]);
+  readonly redactSummary = computed(() => {
+    const rs = this.redactResults();
+    const count = (o: RedactResult["outcome"]) => rs.filter((r) => r.outcome === o).length;
+    return { saved: count("saved"), skipped: count("skipped"), failed: count("failed") };
+  });
   readonly progress = signal("");
   readonly progressPercent = signal(0);
   readonly primaryOutput = signal("");
@@ -159,6 +203,16 @@ export class ProcessPage implements OnInit, OnDestroy {
     this.files().length && !this.dopplerAllowed() ? "process.doppler.not_media" : "",
   );
 
+  /** Redaction opens JPEG, PNG, and HEIC photos, one after another. */
+  readonly redactAllowed = computed(() => {
+    const fs = this.files();
+    return fs.length > 0 && fs.every((f) => isRedactablePath(f.Input));
+  });
+
+  readonly redactBlockedReason = computed(() =>
+    this.files().length && !this.redactAllowed() ? "process.redact.not_photo" : "",
+  );
+
   /** Analyze reads video and audio; images in the list are only checked. */
   readonly analyzeAllowed = computed(() => this.files().some((f) => isMediaPath(f.Input)));
 
@@ -174,7 +228,7 @@ export class ProcessPage implements OnInit, OnDestroy {
   );
 
   readonly showFileOutputs = computed(() => {
-    if (this.inspect() || this.analyze() || (!this.scrub() && !this.doppler())) {
+    if (this.inspect() || this.analyze() || this.redact() || (!this.scrub() && !this.doppler())) {
       return false;
     }
     return this.files().length > 0;
@@ -195,8 +249,11 @@ export class ProcessPage implements OnInit, OnDestroy {
   );
 
   readonly canRun = computed(() => {
-    if (this.busy() || !this.files().length) {
+    if (this.busy() || this.redactOpening() || !this.files().length) {
       return false;
+    }
+    if (this.redact()) {
+      return this.redactAllowed();
     }
     if (this.analyze() && !this.analyzeAllowed()) {
       return false;
@@ -213,6 +270,9 @@ export class ProcessPage implements OnInit, OnDestroy {
   readonly runLabelKey = computed(() => {
     if (this.busy()) {
       return "process.running";
+    }
+    if (this.redact()) {
+      return this.redactOpening() ? "redact.opening" : "process.run.redact";
     }
     if (this.analyze()) {
       return this.inspect() ? "process.run.check_analyze" : "process.run.analyze";
@@ -286,6 +346,14 @@ export class ProcessPage implements OnInit, OnDestroy {
       allowed: this.analyzeAllowed,
       blocked: this.analyzeBlockedReason,
     },
+    {
+      id: "redact",
+      icon: "eye-off-outline",
+      on: this.redact,
+      toggle: () => this.toggleRedact(),
+      allowed: this.redactAllowed,
+      blocked: this.redactBlockedReason,
+    },
   ];
   readonly strategyIcons = STRATEGY_ICONS;
   readonly historyCategories = HISTORY_CATEGORIES;
@@ -329,6 +397,79 @@ export class ProcessPage implements OnInit, OnDestroy {
     void this.refreshHistory();
   }
 
+  /**
+   * Opens the queued photo at pos in the editor. A photo that cannot be read
+   * is reported and the queue moves on to the next one.
+   */
+  private async openRedactionAt(pos: number): Promise<void> {
+    const queue = this.redactQueue();
+    if (pos >= queue.length) {
+      this.finishRedaction();
+      return;
+    }
+    this.redactPos.set(pos);
+    this.redactOpening.set(true);
+    let opened = false;
+    try {
+      await this.guard("OpenRedaction", async () => {
+        this.redaction.set(await this.api.backend.OpenRedaction(queue[pos]));
+        this.view.set("redact");
+        opened = true;
+        // The run button sits low on the form; start each photo at the top of the page.
+        afterNextRender(() => this.host.nativeElement.scrollIntoView?.({ block: "start" }), {
+          injector: this.injector,
+        });
+      });
+    } finally {
+      this.redactOpening.set(false);
+    }
+    if (!opened) {
+      const file = this.files()[queue[pos]]?.Input ?? "";
+      this.redactResults.update((rs) => [...rs, { name: this.basename(file), outcome: "failed" }]);
+      await this.openRedactionAt(pos + 1);
+    }
+  }
+
+  /** The editor saved (with the copy) or skipped (null) its photo: open the next, or finish. */
+  nextRedaction(saved: RedactSaved | null): Promise<void> {
+    const name = this.redaction()?.Name ?? "";
+    this.redactResults.update((rs) => [
+      ...rs,
+      saved ? { name, outcome: "saved", saved } : { name, outcome: "skipped" },
+    ]);
+    return this.openRedactionAt(this.redactPos() + 1);
+  }
+
+  /**
+   * Ends the review: shows what was saved, or goes back to the form when
+   * nothing was. The editor closes its session as it goes.
+   */
+  finishRedaction(): void {
+    const wasOpen = this.view() === "redact";
+    this.redaction.set(null);
+    this.redactQueue.set([]);
+    this.redactPos.set(0);
+    if (this.redactSummary().saved > 0) {
+      this.view.set("redacted");
+      afterNextRender(() => this.host.nativeElement.scrollIntoView?.({ block: "start" }), {
+        injector: this.injector,
+      });
+      return;
+    }
+    this.view.set("form");
+    if (wasOpen) {
+      afterNextRender(
+        () => this.host.nativeElement.querySelector<HTMLElement>('.mode-option[data-action="redact"]')?.focus(),
+        { injector: this.injector },
+      );
+    }
+  }
+
+  /** Route guard: asks before unsaved boxes are lost. */
+  canLeave(): Promise<boolean> | boolean {
+    return this.view() === "redact" ? (this.redactEditor()?.confirmLeave() ?? true) : true;
+  }
+
   ngOnDestroy(): void {
     this.unsub?.();
   }
@@ -349,6 +490,9 @@ export class ProcessPage implements OnInit, OnDestroy {
     }
     if (!this.analyzeAllowed()) {
       this.analyze.set(false);
+    }
+    if (!this.redactAllowed()) {
+      this.redact.set(false);
     }
   }
 
@@ -382,6 +526,7 @@ export class ProcessPage implements OnInit, OnDestroy {
       this.doppler.set(false);
       this.inspect.set(false);
       this.analyze.set(false);
+      this.redact.set(false);
       this.analyzeResults.set([]);
       this.comparisons.set([]);
       this.scrub.set(true);
@@ -458,6 +603,7 @@ export class ProcessPage implements OnInit, OnDestroy {
     if (next) {
       this.scrub.set(false);
       this.doppler.set(false);
+      this.redact.set(false);
     }
   }
 
@@ -466,6 +612,22 @@ export class ProcessPage implements OnInit, OnDestroy {
     this.scrub.set(next);
     if (next) {
       this.inspect.set(false);
+      this.analyze.set(false);
+      this.redact.set(false);
+    }
+  }
+
+  /** A redacted copy is built from pixels alone, so it stands alone: scrubbing is built in. */
+  toggleRedact(): void {
+    if (!this.redactAllowed()) {
+      return;
+    }
+    const next = !this.redact();
+    this.redact.set(next);
+    if (next) {
+      this.inspect.set(false);
+      this.scrub.set(false);
+      this.doppler.set(false);
       this.analyze.set(false);
     }
   }
@@ -479,6 +641,7 @@ export class ProcessPage implements OnInit, OnDestroy {
     if (next) {
       this.inspect.set(false);
       this.analyze.set(false);
+      this.redact.set(false);
     }
   }
 
@@ -492,11 +655,19 @@ export class ProcessPage implements OnInit, OnDestroy {
     if (next) {
       this.scrub.set(false);
       this.doppler.set(false);
+      this.redact.set(false);
     }
+  }
+
+  /** Back to the form with the same files, after reviewing redacted copies. */
+  backToFiles(): void {
+    this.redactResults.set([]);
+    this.view.set("form");
   }
 
   async processMore(): Promise<void> {
     await this.clearFiles();
+    this.redactResults.set([]);
     this.view.set("form");
     this.successKind.set("scrub");
     this.analyzeResults.set([]);
@@ -573,6 +744,12 @@ export class ProcessPage implements OnInit, OnDestroy {
 
   async run(): Promise<void> {
     if (!this.canRun()) {
+      return;
+    }
+    if (this.redact()) {
+      this.redactQueue.set(this.files().map((_, i) => i));
+      this.redactResults.set([]);
+      await this.openRedactionAt(0);
       return;
     }
     this.busy.set(true);
@@ -1091,7 +1268,7 @@ export class ProcessPage implements OnInit, OnDestroy {
   }
 
   actionLabel(entry: HistoryEntry): string {
-    return ["inspect", "scrub", "both", "analyze"].includes(entry.Action)
+    return ["inspect", "scrub", "both", "analyze", "redact"].includes(entry.Action)
       ? this.translate.instant(`history.action.${entry.Action}`)
       : this.modeLabel(entry);
   }
@@ -1240,4 +1417,8 @@ export function isMediaPath(path: string): boolean {
 
 export function isImagePath(path: string): boolean {
   return IMAGE_EXT.has(fileExt(path));
+}
+
+export function isRedactablePath(path: string): boolean {
+  return REDACT_EXT.has(fileExt(path));
 }
