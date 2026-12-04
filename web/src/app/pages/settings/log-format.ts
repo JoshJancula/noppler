@@ -1,6 +1,6 @@
 import { escapeHtml, LogHighlight } from "./log-search";
 
-export type LogView = "readable" | "raw";
+export type LogView = "pretty" | "raw";
 
 /** One key=value pair from a slog text line, with quotes already removed. */
 export type LogField = { key: string; value: string };
@@ -51,7 +51,7 @@ type Segment = { text: string; cls?: string };
  * slog text, such as a panic trace, are shown as written. Search matches are
  * found in the text as displayed, so they line up with what the user sees.
  */
-export function renderReadableLog(
+export function renderPrettyLog(
   text: string,
   query: string,
   activeIndex: number,

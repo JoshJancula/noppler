@@ -123,7 +123,7 @@
   "settings.logs_no_match": "Sin coincidencias",
   "settings.logs_empty": "Todavía no hay registros.",
   "settings.logs_view": "Vista de registros",
-  "settings.logs_view_readable": "Legible",
+  "settings.logs_view_pretty": "Formateado",
   "settings.logs_view_raw": "Sin formato",
   "settings.version": "Versión",
   "error.generic": "Algo ha salido mal",

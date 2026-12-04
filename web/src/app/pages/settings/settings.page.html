@@ -226,7 +226,7 @@
           <div
             #logView
             class="log-view"
-            [class.log-view-readable]="logViewMode() === 'readable'"
+            [class.log-view-pretty]="logViewMode() === 'pretty'"
             tabindex="0"
             (keydown)="onLogSearchKeydown($event)"
           >

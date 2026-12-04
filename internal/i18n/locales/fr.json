@@ -123,7 +123,7 @@
   "settings.logs_no_match": "Aucun résultat",
   "settings.logs_empty": "Aucune sortie de journal pour l’instant.",
   "settings.logs_view": "Affichage des journaux",
-  "settings.logs_view_readable": "Lisible",
+  "settings.logs_view_pretty": "Formaté",
   "settings.logs_view_raw": "Brut",
   "settings.version": "Version",
   "error.generic": "Une erreur s’est produite",

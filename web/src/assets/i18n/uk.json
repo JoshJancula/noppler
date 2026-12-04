@@ -123,7 +123,7 @@
   "settings.logs_no_match": "Збігів немає",
   "settings.logs_empty": "Записів у журналі ще немає.",
   "settings.logs_view": "Вигляд журналу",
-  "settings.logs_view_readable": "Читабельний",
+  "settings.logs_view_pretty": "Форматований",
   "settings.logs_view_raw": "Сирий",
   "settings.version": "Версія",
   "error.generic": "Щось пішло не так",

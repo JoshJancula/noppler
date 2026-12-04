@@ -22,7 +22,7 @@ import {
   highlightLogMatches,
   LogHighlight,
 } from "./log-search";
-import { LogView, renderReadableLog } from "./log-format";
+import { LogView, renderPrettyLog } from "./log-format";
 
 const LOG_POLL_MS = 15_000;
 const LOG_VIEW_KEY = "noppler.logView";
@@ -71,7 +71,7 @@ export class SettingsPage implements OnInit, OnDestroy {
   readonly policyOpen = signal(false);
 
   readonly languages = SUPPORTED_LOCALES;
-  readonly logViews: readonly LogView[] = ["readable", "raw"];
+  readonly logViews: readonly LogView[] = ["pretty", "raw"];
   readonly themes = [
     { value: "light", icon: "sunny-outline" },
     { value: "dark", icon: "moon-outline" },
@@ -348,7 +348,7 @@ export class SettingsPage implements OnInit, OnDestroy {
     if (this.logViewMode() === "raw") {
       return highlightLogMatches(text, query, activeIndex);
     }
-    return renderReadableLog(text, query, activeIndex, (ymd) => this.localeService.formatDay(ymd));
+    return renderPrettyLog(text, query, activeIndex, (ymd) => this.localeService.formatDay(ymd));
   }
 
   private isNearBottom(): boolean {
@@ -392,8 +392,8 @@ export class SettingsPage implements OnInit, OnDestroy {
 
 function readLogView(): LogView {
   try {
-    return localStorage.getItem(LOG_VIEW_KEY) === "raw" ? "raw" : "readable";
+    return localStorage.getItem(LOG_VIEW_KEY) === "raw" ? "raw" : "pretty";
   } catch {
-    return "readable";
+    return "pretty";
   }
 }
