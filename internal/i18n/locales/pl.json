@@ -123,7 +123,7 @@
   "settings.logs_no_match": "Brak dopasowań",
   "settings.logs_empty": "Brak wpisów w dzienniku.",
   "settings.logs_view": "Widok dziennika",
-  "settings.logs_view_readable": "Czytelny",
+  "settings.logs_view_pretty": "Sformatowany",
   "settings.logs_view_raw": "Surowy",
   "settings.version": "Wersja",
   "error.generic": "Coś poszło nie tak",

@@ -123,7 +123,7 @@
   "settings.logs_no_match": "Keine Treffer",
   "settings.logs_empty": "Noch keine Protokollausgabe.",
   "settings.logs_view": "Protokollansicht",
-  "settings.logs_view_readable": "Lesbar",
+  "settings.logs_view_pretty": "Formatiert",
   "settings.logs_view_raw": "Roh",
   "settings.version": "Version",
   "error.generic": "Etwas ist schiefgelaufen",
