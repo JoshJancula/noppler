@@ -360,6 +360,19 @@
   flex: 0 0 auto;
 }
 
+// The counter's text changes as the user types, so its slot keeps one width;
+// otherwise the search box resizes on every keystroke.
+.log-match-count {
+  min-width: 9rem;
+  text-align: end;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.log-match-nav-idle {
+  display: none;
+}
+
 @media (max-width: 820px) {
   .settings-header {
     flex-direction: column;
