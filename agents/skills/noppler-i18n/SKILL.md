@@ -46,7 +46,8 @@ globs:
 ## Numbers, dates, labels
 
 - Format displayed numbers with `LocaleService.formatFixed(n, digits)` or
-  `formatNumber(n, maxDigits)`, and dates with `formatDate`, never `toFixed`,
+  `formatNumber(n, maxDigits)`, dates with `formatDate` (or `formatDay` for a
+  calendar day alone), never `toFixed`,
   `toLocaleString` or the `date` pipe. Chart frequency labels use
   `freqLabel(hz, locale)`.
 - Scrub finding labels come from Go in English. The UI translates descriptive

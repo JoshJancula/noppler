@@ -90,6 +90,13 @@ export class LocaleService {
     );
   }
 
+  /** Formats a "2026-12-02" calendar day as a long date, with no time zone shift. */
+  formatDay(ymd: string): string {
+    const date = new Date(`${ymd}T00:00:00Z`);
+    if (Number.isNaN(date.getTime())) return ymd;
+    return new Intl.DateTimeFormat(this.active(), { dateStyle: "full", timeZone: "UTC" }).format(date);
+  }
+
   // The signal changes only once the catalog has loaded, so anything computed
   // from it re-renders with the new strings rather than the old ones.
   private async apply(code: LocaleCode): Promise<void> {
