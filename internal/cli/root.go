@@ -70,6 +70,7 @@ func NewCommand(version string, stdin io.Reader, stdout, stderr io.Writer) *cobr
 	root.AddCommand(doctorCommand())
 	root.AddCommand(processCommand())
 	root.AddCommand(scrubCommand())
+	root.AddCommand(redactCommand())
 	root.AddCommand(analyzeCommand())
 	root.AddCommand(logsCommand())
 	root.AddCommand(uiCommand())

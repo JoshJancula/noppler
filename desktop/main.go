@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"path/filepath"
 	"sync"
 	"time"
 
@@ -62,6 +63,19 @@ func (dialogs) SaveLogs(ctx context.Context, lang, name string) (string, error) 
 		Title:           i18n.T(lang, "dialog.logs.title", nil),
 		DefaultFilename: name,
 		Filters:         []wr.FileFilter{{DisplayName: "Zip", Pattern: "*.zip"}},
+	})
+}
+
+func (dialogs) SavePhoto(ctx context.Context, lang, defaultPath, format string) (string, error) {
+	filter := wr.FileFilter{DisplayName: "PNG", Pattern: "*.png"}
+	if format == "jpeg" {
+		filter = wr.FileFilter{DisplayName: "JPEG", Pattern: "*.jpg;*.jpeg"}
+	}
+	return wr.SaveFileDialog(ctx, wr.SaveDialogOptions{
+		Title:            i18n.T(lang, "dialog.redact.save_title", nil),
+		DefaultDirectory: filepath.Dir(defaultPath),
+		DefaultFilename:  filepath.Base(defaultPath),
+		Filters:          []wr.FileFilter{filter},
 	})
 }
 

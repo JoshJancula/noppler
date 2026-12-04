@@ -118,6 +118,28 @@ func TestLocalExtractArgs(t *testing.T) {
 	}
 }
 
+func TestExtractFrameArgs(t *testing.T) {
+	var args []string
+	c, err := New(Options{
+		ForceLocal: true,
+		LookPath:   func(tool string) (string, error) { return tool, nil },
+		Run: func(_ context.Context, _ string, a ...string) ([]byte, error) {
+			args = a
+			return nil, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.ExtractFrame(context.Background(), "in.heic", "out.bmp"); err != nil {
+		t.Fatal(err)
+	}
+	want := "-y -i in.heic -an -sn -dn -frames:v 1 -pix_fmt bgr24 -c:v bmp out.bmp"
+	if got := strings.Join(args, " "); got != want {
+		t.Fatalf("args %q", got)
+	}
+}
+
 func TestRemuxArgs(t *testing.T) {
 	var args []string
 	c, err := New(Options{

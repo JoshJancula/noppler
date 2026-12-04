@@ -4,16 +4,18 @@
       <h1>{{ "process.title" | translate }}</h1>
       <p class="lead">{{ (anyReplaceOriginal() ? "process.claim_replace" : "process.claim") | translate }}</p>
     </div>
-    <ion-button
-      type="button"
-      fill="clear"
-      class="process-history-open"
-      (click)="openHistory()"
-      [attr.aria-label]="'history.open' | translate"
-    >
-      <ion-icon slot="start" name="time-outline" aria-hidden="true"></ion-icon>
-      {{ "history.open" | translate }}
-    </ion-button>
+    @if (view() !== "redact") {
+      <ion-button
+        type="button"
+        fill="clear"
+        class="process-history-open"
+        (click)="openHistory()"
+        [attr.aria-label]="'history.open' | translate"
+      >
+        <ion-icon slot="start" name="time-outline" aria-hidden="true"></ion-icon>
+        {{ "history.open" | translate }}
+      </ion-button>
+    }
   </header>
 
   @if (view() === "form") {
@@ -161,6 +163,7 @@
               <button
                 type="button"
                 class="mode-option"
+                [attr.data-action]="o.id"
                 role="checkbox"
                 [attr.aria-checked]="o.on()"
                 [class.active]="o.on()"
@@ -253,6 +256,78 @@
 
       <ng-container *ngTemplateOutlet="progressBlock" />
     </div>
+  } @else if (view() === "redact") {
+    @if (redaction(); as r) {
+      <app-redact-editor
+        [redaction]="r"
+        [position]="redactPosition()"
+        (done)="nextRedaction($event)"
+        (closed)="finishRedaction()"
+      />
+    }
+  } @else if (view() === "redacted") {
+    <section class="sc-results sc-success" aria-labelledby="rd-results-label">
+      <div class="sc-success-head">
+        <h2 class="section-title" id="rd-results-label">{{ "scrub.results" | translate }}</h2>
+        <div class="sc-summary">
+          <p class="sc-summary-main">{{ "redact.summary" | plural: redactSummary().saved }}</p>
+          @if (redactSummary().skipped) {
+            <span class="sc-pill">{{ "redact.summary_skipped" | plural: redactSummary().skipped }}</span>
+          }
+          @if (redactSummary().failed) {
+            <span class="sc-pill sc-pill-bad">{{ "redact.summary_failed" | plural: redactSummary().failed }}</span>
+          }
+        </div>
+      </div>
+
+      <p class="re-note re-note-warn rd-reminder" role="note">
+        <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon>
+        <span>{{ "redact.reminder" | translate }}</span>
+      </p>
+
+      <ul class="rd-grid">
+        @for (r of redactResults(); track $index) {
+          <li class="rd-card" [class.is-muted]="r.outcome !== 'saved'">
+            @if (r.saved; as s) {
+              @if (s.Preview) {
+                <img
+                  class="rd-preview"
+                  [src]="'data:image/jpeg;base64,' + s.Preview"
+                  [attr.width]="s.PreviewWidth"
+                  [attr.height]="s.PreviewHeight"
+                  alt=""
+                />
+              }
+              <div class="rd-meta">
+                <span class="rd-name" [attr.title]="s.Path">{{ basename(s.Path) }}</span>
+                <ion-button type="button" fill="clear" color="dark" (click)="reveal(s.Path)">
+                  <ion-icon slot="start" name="folder-open-outline" aria-hidden="true"></ion-icon>
+                  {{ "history.reveal" | translate }}
+                </ion-button>
+              </div>
+            } @else {
+              <div class="rd-meta">
+                <span class="rd-name">{{ r.name }}</span>
+                <span class="sc-pill" [class.sc-pill-bad]="r.outcome === 'failed'">
+                  {{ (r.outcome === "failed" ? "redact.failed" : "redact.skipped") | translate }}
+                </span>
+              </div>
+            }
+          </li>
+        }
+      </ul>
+
+      <div class="action-bar action-bar-center sc-results-actions">
+        <ion-button type="button" fill="clear" color="medium" (click)="backToFiles()">
+          <ion-icon slot="start" name="arrow-back-outline" aria-hidden="true"></ion-icon>
+          {{ "redact.back_to_files" | translate }}
+        </ion-button>
+        <ion-button type="button" fill="clear" color="tertiary" class="n-btn-more" (click)="processMore()">
+          <ion-icon slot="start" name="add-outline" aria-hidden="true"></ion-icon>
+          {{ "process.more" | translate }}
+        </ion-button>
+      </div>
+    </section>
   } @else {
     <section class="sc-results sc-success" aria-labelledby="sc-results-label">
       <div class="sc-success-head">

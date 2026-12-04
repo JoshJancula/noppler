@@ -118,6 +118,19 @@ func (c *Client) ExtractWAV(ctx context.Context, inputMedia, outputWAV string) e
 	)
 }
 
+// ExtractFrame decodes the primary image of a still-image file such as HEIC
+// (for a tiled image, the whole grid) and writes it as one uncompressed 8-bit
+// RGB BMP. Audio, subtitles, and data are ignored.
+func (c *Client) ExtractFrame(ctx context.Context, inputImage, outputBMP string) error {
+	return c.ffmpegTo(ctx, outputBMP,
+		"-i", inputImage,
+		"-an", "-sn", "-dn",
+		"-frames:v", "1",
+		"-pix_fmt", "bgr24",
+		"-c:v", "bmp",
+	)
+}
+
 // Remux copies the video stream from mediaIn and replaces audio with audioWAV.
 // Container, stream, and chapter metadata (including GPS location tags) and
 // SEI messages in H.264/HEVC video are dropped so the processed file does not

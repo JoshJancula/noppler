@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Write the licenses of everything compiled into this platform's release
 # binaries: Go's standard library, the Go modules the CLI and desktop app link,
-# the YAMNet weights and the web UI's npm packages. ffmpeg's licenses ship
-# separately in licenses/.
+# the YAMNet and YuNet weights and the web UI's npm packages. ffmpeg's licenses
+# ship separately in licenses/.
 #
 #   scripts/build/third-party-licenses.sh <out-file>
 #
@@ -46,6 +46,10 @@ modules() {
   cat internal/dsp/yamnet/NOTICE
   echo
   echo "Licensed under the Apache License, Version 2.0; the text is in LICENSE."
+  section "YuNet face detection weights (internal/redact/yunet)"
+  cat internal/redact/yunet/NOTICE
+  echo
+  cat internal/redact/yunet/LICENSE
   section "Web UI npm packages"
   cat "$npm_licenses"
 } >"$out"
