@@ -34,6 +34,24 @@ scripts/test/prepare-real-clips.sh local/datasets local/realclips
 NOPPLER_CLIPS=local/realclips/manifest.csv go test -run TestRealClips -v ./internal/pipeline
 ```
 
+`NOPPLER_CLIPS` takes an absolute path (`go test` runs in the package
+directory). To score removal, run destroy (auto) and strip on every vehicle
+clip and Analyze the result:
+
+```bash
+NOPPLER_CLIPS=$PWD/local/realclips/manifest_quick.csv NOPPLER_CLIPS_REMOVAL=1 \
+  NOPPLER_CLIPS_REMOVAL_OUT=/tmp/removal.csv go test -run TestRealClipsRemoval -v ./internal/pipeline
+```
+
+A third-party detector, doppler-locate (`dopploc`, MIT), can attack the scene
+matrix too. It is not a dependency; the test skips it when it cannot be
+found. Install it or point `NOPPLER_DOPPLOC` at a command that runs it:
+
+```bash
+NOPPLER_EXTERNAL=dopploc NOPPLER_DOPPLOC="uv run --project <checkout> dopploc" \
+  go test -run TestExternalDetectors -v -timeout 4h ./internal/dsp
+```
+
 AeroSonicDB is CC BY-NC 4.0: local, non-commercial testing only. Never commit
 datasets or source media.
 
