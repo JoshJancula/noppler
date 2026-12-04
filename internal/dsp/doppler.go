@@ -998,13 +998,13 @@ func (g *dopGrid) completePassFamily(gs dopGuess) []float64 {
 	sort.Ints(bins)
 	f0, ok := familyFundamental(bins, unit)
 	if !ok {
-		if f0, ok = pairFundamental(gs.lines); !ok && !gs.long {
-			return gs.lines
-		}
+		f0, ok = pairFundamental(gs.lines)
 	}
 	if !ok {
-		// A slow pass seen on one line: take it as the fundamental.
-		if len(gs.lines) == 0 {
+		// A pass seen on one line: take it as the fundamental. A jet's
+		// second harmonic, under the evidence bar on its own, stayed after
+		// strip and a trace of it placed the microphone (trace-fit attacker).
+		if len(gs.lines) == 0 || (!gs.long && distinctLines(gs.lines) != 1) {
 			return gs.lines
 		}
 		f0 = slices.Min(gs.lines)
