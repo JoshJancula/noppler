@@ -16,12 +16,32 @@ import (
 )
 
 // RedactBox is a box in upright, full-resolution photo pixels, measured from
-// the top-left. The right and bottom edges are exclusive.
+// the top-left (right and bottom edges exclusive), and how to hide what is
+// under it.
 type RedactBox struct {
 	X      int
 	Y      int
 	Width  int
 	Height int
+	// Style is "box" or "blur".
+	Style string
+	// Opacity of a black box, in (0, 1].
+	Opacity float64
+	// Blur strength: sigma as a fraction of the box width.
+	Blur float64
+}
+
+func boxDTO(r redact.Rect) RedactBox {
+	return RedactBox{X: r.X, Y: r.Y, Width: r.Width, Height: r.Height, Style: string(redact.StyleBox), Opacity: 1, Blur: redact.DefaultBlur}
+}
+
+func (b RedactBox) mask() redact.Mask {
+	return redact.Mask{
+		Rect:    redact.Rect{X: b.X, Y: b.Y, Width: b.Width, Height: b.Height},
+		Style:   redact.Style(b.Style),
+		Opacity: b.Opacity,
+		Blur:    b.Blur,
+	}
 }
 
 // RedactionDTO describes an opened photo. No path crosses the bridge: the
@@ -44,6 +64,10 @@ type RedactionDTO struct {
 	Detection string
 	// OutputFormat is "jpeg" or "png". HEIC photos are saved as JPEG.
 	OutputFormat string
+	// Below these, the UI warns that recognition could likely still match
+	// the face. They are measured, not enforced.
+	BlurWarnBelow    float64
+	OpacityWarnBelow float64
 }
 
 // RedactSavedDTO is a saved copy. Path is empty when the save dialog was
@@ -105,19 +129,21 @@ func (s *Service) OpenRedaction(index int) (RedactionDTO, error) {
 		"decode_ms", decoded.Sub(start).Milliseconds(), "detect_ms", detected.Sub(decoded).Milliseconds())
 
 	dto := RedactionDTO{
-		SessionID:     r.id,
-		Name:          filepath.Base(path),
-		Width:         snap.Width(),
-		Height:        snap.Height(),
-		Preview:       preview,
-		PreviewWidth:  pw,
-		PreviewHeight: ph,
-		Masks:         make([]RedactBox, 0, len(boxes)),
-		Detection:     string(status),
-		OutputFormat:  string(snap.Output()),
+		SessionID:        r.id,
+		Name:             filepath.Base(path),
+		Width:            snap.Width(),
+		Height:           snap.Height(),
+		Preview:          preview,
+		PreviewWidth:     pw,
+		PreviewHeight:    ph,
+		Masks:            make([]RedactBox, 0, len(boxes)),
+		Detection:        string(status),
+		OutputFormat:     string(snap.Output()),
+		BlurWarnBelow:    redact.BlurWarnBelow,
+		OpacityWarnBelow: redact.OpacityWarnBelow,
 	}
 	for _, b := range boxes {
-		dto.Masks = append(dto.Masks, RedactBox(b))
+		dto.Masks = append(dto.Masks, boxDTO(b))
 	}
 	return dto, nil
 }
@@ -180,9 +206,9 @@ func (s *Service) exportRedaction(sessionID string, masks []RedactBox) (string, 
 	if len(masks) == 0 {
 		return "", s.errorf("redact.save_need_box")
 	}
-	rects := make([]redact.Rect, len(masks))
+	rects := make([]redact.Mask, len(masks))
 	for i, m := range masks {
-		rects[i] = redact.Rect(m)
+		rects[i] = m.mask()
 	}
 	if err := redact.Validate(rects, r.snap.Width(), r.snap.Height()); err != nil {
 		return "", err

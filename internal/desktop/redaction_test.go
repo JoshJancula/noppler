@@ -116,7 +116,7 @@ func TestExportRedaction(t *testing.T) {
 	}
 	// The source changes after opening: the export must come from the snapshot.
 	writePhoto(t, src, 64, 48, color.NRGBA{0, 255, 0, 255})
-	box := []RedactBox{{X: 10, Y: 10, Width: 20, Height: 10}}
+	box := []RedactBox{{X: 10, Y: 10, Width: 20, Height: 10, Style: "box", Opacity: 1}}
 
 	calls.answer = func() string { return "" }
 	got, err := exportPath(s, dto.SessionID, box)
@@ -176,12 +176,12 @@ func TestExportRedactionRejects(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	box := []RedactBox{{X: 0, Y: 0, Width: 5, Height: 5}}
+	box := []RedactBox{{X: 0, Y: 0, Width: 5, Height: 5, Style: "box", Opacity: 1}}
 
 	_, err = exportPath(s, first.SessionID, box)
 	wantErr(t, err, "error.redact_extension", map[string]string{"ext": ".png"})
 
-	if _, err := exportPath(s, first.SessionID, []RedactBox{{X: 60, Y: 0, Width: 5, Height: 5}}); err == nil {
+	if _, err := exportPath(s, first.SessionID, []RedactBox{{X: 60, Y: 0, Width: 5, Height: 5, Style: "box", Opacity: 1}}); err == nil {
 		t.Fatal("a box outside the photo must be rejected")
 	}
 	_, err = exportPath(s, first.SessionID, nil)
@@ -234,10 +234,10 @@ func TestRedactionWaitsForABatchRun(t *testing.T) {
 	}
 	_, err = openFirst(t, s)
 	wantErr(t, err, "error.busy", nil)
-	_, err = exportPath(s, dto.SessionID, []RedactBox{{0, 0, 1, 1}})
+	_, err = exportPath(s, dto.SessionID, []RedactBox{{X: 0, Y: 0, Width: 1, Height: 1, Style: "box", Opacity: 1}})
 	wantErr(t, err, "error.busy", nil)
 	done()
-	if got, err := exportPath(s, dto.SessionID, []RedactBox{{0, 0, 1, 1}}); err != nil || !strings.HasSuffix(got, "out.png") {
+	if got, err := exportPath(s, dto.SessionID, []RedactBox{{X: 0, Y: 0, Width: 1, Height: 1, Style: "box", Opacity: 1}}); err != nil || !strings.HasSuffix(got, "out.png") {
 		t.Fatalf("after the run: %q %v", got, err)
 	}
 }
@@ -259,7 +259,7 @@ func TestOpenRedactionByIndex(t *testing.T) {
 	if err != nil || second.Name != "a.png" {
 		t.Fatalf("%+v %v", second, err)
 	}
-	_, err = exportPath(s, first.SessionID, []RedactBox{{0, 0, 1, 1}})
+	_, err = exportPath(s, first.SessionID, []RedactBox{{X: 0, Y: 0, Width: 1, Height: 1, Style: "box", Opacity: 1}})
 	wantErr(t, err, "error.redact_session", nil)
 }
 
@@ -274,7 +274,7 @@ func TestExportRedactionPreviewsTheWrittenFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	saved, err := s.ExportRedaction(dto.SessionID, []RedactBox{{X: 0, Y: 0, Width: 32, Height: 48}})
+	saved, err := s.ExportRedaction(dto.SessionID, []RedactBox{{X: 0, Y: 0, Width: 32, Height: 48, Style: "box", Opacity: 1}})
 	if err != nil || saved.Path != filepath.Join(dir, "out.png") || saved.PreviewWidth != 64 || saved.PreviewHeight != 48 {
 		t.Fatalf("%+v %v", saved, err)
 	}

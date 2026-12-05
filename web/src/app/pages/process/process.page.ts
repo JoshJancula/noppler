@@ -21,6 +21,7 @@ import {
   ProgressEvent as PipelineProgress,
   Redaction,
   RedactSaved,
+  RedactStyle,
   RunRequest,
   RunResult,
   ScrubGroup,
@@ -55,7 +56,12 @@ export interface RedactResult {
   readonly name: string;
   readonly outcome: "saved" | "skipped" | "failed";
   readonly saved?: RedactSaved;
+  /** The editor's preview of the original photo, for comparison. */
+  readonly original?: { readonly preview: string; readonly width: number; readonly height: number };
 }
+
+/** How a saved result card shows the photo. */
+export type ResultView = "redacted" | "original" | "side";
 type StrengthLevel = "gentle" | "standard" | "strong";
 
 // 0 lets the backend pick its default (0.85).
@@ -152,6 +158,8 @@ export class ProcessPage implements OnInit, OnDestroy {
   readonly mono = signal(true);
   readonly busy = signal(false);
   readonly redact = signal(false);
+  /** The style suggested and new boxes start with in the editor. */
+  readonly redactStyle = signal<RedactStyle>("box");
   /** The photo open in the redaction editor. */
   readonly redaction = signal<Redaction | null>(null);
   readonly redactOpening = signal(false);
@@ -161,6 +169,9 @@ export class ProcessPage implements OnInit, OnDestroy {
   readonly redactPosition = computed(() => ({ n: this.redactPos() + 1, total: this.redactQueue().length }));
   /** What happened to each photo in the review, in list order. */
   readonly redactResults = signal<readonly RedactResult[]>([]);
+  /** Each result card's view, by index; redacted when unset. */
+  readonly resultViews = signal<ReadonlyMap<number, ResultView>>(new Map());
+  readonly resultViewOptions: readonly ResultView[] = ["redacted", "original", "side"];
   readonly redactSummary = computed(() => {
     const rs = this.redactResults();
     const count = (o: RedactResult["outcome"]) => rs.filter((r) => r.outcome === o).length;
@@ -224,7 +235,7 @@ export class ProcessPage implements OnInit, OnDestroy {
   readonly showOrientation = computed(() => this.scrub() && this.files().some((f) => isImagePath(f.Input)));
 
   readonly showOptions = computed(
-    () => this.files().length > 0 && (this.showOrientation() || this.doppler()),
+    () => this.files().length > 0 && (this.showOrientation() || this.doppler() || this.redact()),
   );
 
   readonly showFileOutputs = computed(() => {
@@ -432,10 +443,12 @@ export class ProcessPage implements OnInit, OnDestroy {
 
   /** The editor saved (with the copy) or skipped (null) its photo: open the next, or finish. */
   nextRedaction(saved: RedactSaved | null): Promise<void> {
-    const name = this.redaction()?.Name ?? "";
+    const r = this.redaction();
+    const name = r?.Name ?? "";
+    const original = r ? { preview: r.Preview, width: r.PreviewWidth, height: r.PreviewHeight } : undefined;
     this.redactResults.update((rs) => [
       ...rs,
-      saved ? { name, outcome: "saved", saved } : { name, outcome: "skipped" },
+      saved ? { name, outcome: "saved", saved, original } : { name, outcome: "skipped" },
     ]);
     return this.openRedactionAt(this.redactPos() + 1);
   }
@@ -463,6 +476,14 @@ export class ProcessPage implements OnInit, OnDestroy {
         { injector: this.injector },
       );
     }
+  }
+
+  /** The editor's Save, shown in the page header beside the title. */
+  readonly redactCanSave = computed(() => this.redactEditor()?.canSave() ?? false);
+  readonly redactSaving = computed(() => this.redactEditor()?.saving() ?? false);
+
+  saveRedaction(): Promise<void> {
+    return this.redactEditor()?.save() ?? Promise.resolve();
   }
 
   /** Route guard: asks before unsaved boxes are lost. */
@@ -659,10 +680,12 @@ export class ProcessPage implements OnInit, OnDestroy {
     }
   }
 
-  /** Back to the form with the same files, after reviewing redacted copies. */
-  backToFiles(): void {
-    this.redactResults.set([]);
-    this.view.set("form");
+  resultView(index: number): ResultView {
+    return this.resultViews().get(index) ?? "redacted";
+  }
+
+  setResultView(index: number, view: ResultView): void {
+    this.resultViews.update((m) => new Map(m).set(index, view));
   }
 
   async processMore(): Promise<void> {
@@ -749,6 +772,7 @@ export class ProcessPage implements OnInit, OnDestroy {
     if (this.redact()) {
       this.redactQueue.set(this.files().map((_, i) => i));
       this.redactResults.set([]);
+      this.resultViews.set(new Map());
       await this.openRedactionAt(0);
       return;
     }

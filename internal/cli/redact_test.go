@@ -214,7 +214,7 @@ func TestRedactMatchesDesktopExport(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		saved, err := svc.ExportRedaction(opened.SessionID, []desktop.RedactBox{{X: 3, Y: 4, Width: 20, Height: 10}, {X: 40, Y: 30, Width: 9, Height: 9}})
+		saved, err := svc.ExportRedaction(opened.SessionID, []desktop.RedactBox{{X: 3, Y: 4, Width: 20, Height: 10, Style: "box", Opacity: 1}, {X: 40, Y: 30, Width: 9, Height: 9, Style: "box", Opacity: 1}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -222,5 +222,29 @@ func TestRedactMatchesDesktopExport(t *testing.T) {
 		if len(cliOut) == 0 || !bytes.Equal(cliOut, deskOut) {
 			t.Fatalf("%s: CLI and desktop exports differ (%d vs %d bytes)", name, len(cliOut), len(deskOut))
 		}
+	}
+}
+
+func TestRedactStylesAndWarnings(t *testing.T) {
+	dir := t.TempDir()
+	in := filepath.Join(dir, "a.png")
+	writeTestPhoto(t, in, 60, 60)
+	_, stderr, err := runCLI(t, "redact", "--no-detect", "--box", "10,10,40,40", "--style", "blur", in)
+	if err != nil || strings.Contains(stderr, "Warning:") {
+		t.Fatalf("default blur: %v %q", err, stderr)
+	}
+	_, stderr, err = runCLI(t, "redact", "--no-detect", "--box", "10,10,40,40", "--style", "blur", "--blur", "0.05", in)
+	if err != nil || !strings.Contains(stderr, "below the measured minimum") {
+		t.Fatalf("weak blur: %v %q", err, stderr)
+	}
+	_, stderr, err = runCLI(t, "redact", "--no-detect", "--box", "10,10,40,40", "--opacity", "0.5", in)
+	if err != nil || !strings.Contains(stderr, "below full opacity") {
+		t.Fatalf("see-through box: %v %q", err, stderr)
+	}
+	if _, _, err := runCLI(t, "redact", "--no-detect", "--box", "10,10,40,40", "--style", "cloak", in); err == nil {
+		t.Fatal("an unknown style must be refused")
+	}
+	if _, _, err := runCLI(t, "redact", "--no-detect", "--box", "10,10,40,40", "--opacity", "0", in); err == nil {
+		t.Fatal("zero opacity must be refused")
 	}
 }

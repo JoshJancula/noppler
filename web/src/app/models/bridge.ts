@@ -236,12 +236,19 @@ export interface MediaPreview {
   Video: boolean;
 }
 
-/** A box in upright, full-resolution photo pixels. Right and bottom edges are exclusive. */
+export type RedactStyle = "box" | "blur";
+
+/** A box in upright, full-resolution photo pixels (right and bottom edges exclusive) and how it hides the face. */
 export interface RedactBox {
   X: number;
   Y: number;
   Width: number;
   Height: number;
+  Style: RedactStyle;
+  /** Opacity of a black box, in (0, 1]. */
+  Opacity: number;
+  /** Blur strength: sigma as a fraction of the box width. */
+  Blur: number;
 }
 
 export type RedactDetection = "suggestions" | "none" | "unavailable";
@@ -262,6 +269,9 @@ export interface Redaction {
   Detection: RedactDetection;
   /** HEIC photos are saved as JPEG. */
   OutputFormat: "jpeg" | "png";
+  /** Below these the UI warns that recognition could likely still match the face (measured, not enforced). */
+  BlurWarnBelow: number;
+  OpacityWarnBelow: number;
 }
 
 /** A saved redacted copy. Path is "" when the save dialog was cancelled. */

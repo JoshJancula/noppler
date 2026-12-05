@@ -116,7 +116,7 @@ func runFixture(path, outDir string) ([]string, error) {
 			continue
 		}
 		start = time.Now()
-		out, err := s.render(boxes, q)
+		out, err := s.render(Boxes(boxes...), q)
 		if err != nil {
 			return blankRow(), err
 		}

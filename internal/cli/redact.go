@@ -26,6 +26,9 @@ func redactCommand() *cobra.Command {
 		list     bool
 		noDetect bool
 		boxArgs  []string
+		style    string
+		opacity  float64
+		blur     float64
 	)
 	cmd := &cobra.Command{
 		Use:   "redact [flags] FILE",
@@ -39,7 +42,10 @@ func redactCommand() *cobra.Command {
 			"faces, and a box hides only what is under it: clothing, tattoos, surroundings, and other\n" +
 			"details can still identify someone. Check the output before you share it.\n\n" +
 			"Boxes are x,y,width,height in pixels of the upright photo, measured from the top-left.\n" +
-			"Use --list to see the suggested boxes, then --box to add a face that was missed.",
+			"Use --list to see the suggested boxes, then --box to add a face that was missed.\n\n" +
+			"--style box (the default) fills each box with black; it is the strongest style.\n" +
+			"--style blur blurs a soft oval inside each box instead. Below full opacity, or below\n" +
+			"the measured blur minimum, face-recognition software could likely still match a face.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			extra, err := parseBoxes(boxArgs)
@@ -74,13 +80,18 @@ func redactCommand() *cobra.Command {
 				return nil
 			}
 
-			boxes := append(suggested, extra...)
-			if len(boxes) == 0 {
+			rects := append(suggested, extra...)
+			if len(rects) == 0 {
 				return fmt.Errorf("no boxes to cover: run with --list to see what detection found, or add --box x,y,width,height")
+			}
+			boxes := make([]redact.Mask, len(rects))
+			for i, r := range rects {
+				boxes[i] = redact.Mask{Rect: r, Style: redact.Style(style), Opacity: opacity, Blur: blur}
 			}
 			if err := redact.Validate(boxes, snap.Width(), snap.Height()); err != nil {
 				return err
 			}
+			warnWeakStyle(cmd.ErrOrStderr(), boxes[0])
 			dest := snap.DefaultOutput(in)
 			if output != "" {
 				if dest, err = filepath.Abs(output); err != nil {
@@ -104,7 +115,21 @@ func redactCommand() *cobra.Command {
 	cmd.Flags().StringArrayVar(&boxArgs, "box", nil, "add a box x,y,width,height in photo pixels (repeatable)")
 	cmd.Flags().BoolVar(&noDetect, "no-detect", false, "skip face detection and use only --box")
 	cmd.Flags().StringVarP(&output, "output", "o", "", "output path (default: <input>_redacted.<ext> beside the input)")
+	cmd.Flags().StringVar(&style, "style", string(redact.StyleBox), "how to hide each box: box or blur")
+	cmd.Flags().Float64Var(&opacity, "opacity", 1, "opacity of black boxes, above 0 and at most 1")
+	cmd.Flags().Float64Var(&blur, "blur", redact.DefaultBlur, "blur strength: sigma as a fraction of the box width")
 	return cmd
+}
+
+// warnWeakStyle prints when a setting falls below what spike S1 measured as
+// enough to stop face-recognition models matching the face.
+func warnWeakStyle(w io.Writer, m redact.Mask) {
+	switch {
+	case m.Style == redact.StyleBox && m.Opacity < redact.OpacityWarnBelow:
+		fmt.Fprintln(w, "Warning: boxes below full opacity can be seen through; face-recognition software could likely still match the faces.")
+	case m.Style == redact.StyleBlur && m.Blur < redact.BlurWarnBelow:
+		fmt.Fprintf(w, "Warning: blur %.2f is below the measured minimum of %.2f; face-recognition software could likely still match the faces.\n", m.Blur, redact.BlurWarnBelow)
+	}
 }
 
 // parseBoxes reads --box values of the form x,y,width,height.

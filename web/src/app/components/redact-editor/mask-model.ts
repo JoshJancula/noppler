@@ -6,6 +6,9 @@ export interface Mask {
   readonly box: RedactBox;
 }
 
+/** Where a box is, without how it hides the face. */
+export type Geometry = Pick<RedactBox, "X" | "Y" | "Width" | "Height">;
+
 export interface PhotoSize {
   readonly width: number;
   readonly height: number;
@@ -56,7 +59,15 @@ export function sameMasks(a: readonly Mask[], b: readonly Mask[]): boolean {
 }
 
 function sameBox(a: RedactBox, b: RedactBox): boolean {
-  return a.X === b.X && a.Y === b.Y && a.Width === b.Width && a.Height === b.Height;
+  return (
+    a.X === b.X &&
+    a.Y === b.Y &&
+    a.Width === b.Width &&
+    a.Height === b.Height &&
+    a.Style === b.Style &&
+    a.Opacity === b.Opacity &&
+    a.Blur === b.Blur
+  );
 }
 
 /**
@@ -70,7 +81,7 @@ export function boxFromPoints(
   bx: number,
   by: number,
   photo: PhotoSize,
-): RedactBox | null {
+): Geometry | null {
   const x0 = Math.max(0, Math.floor(Math.min(ax, bx)));
   const y0 = Math.max(0, Math.floor(Math.min(ay, by)));
   const x1 = Math.min(photo.width, Math.ceil(Math.max(ax, bx)));
@@ -100,7 +111,8 @@ export function resizeBox(
 ): RedactBox {
   const fixedX = corner === "nw" || corner === "sw" ? b.X + b.Width : b.X;
   const fixedY = corner === "nw" || corner === "ne" ? b.Y + b.Height : b.Y;
-  return boxFromPoints(fixedX, fixedY, px, py, photo) ?? b;
+  const g = boxFromPoints(fixedX, fixedY, px, py, photo);
+  return g ? { ...b, ...g } : b;
 }
 
 /**
@@ -113,7 +125,7 @@ export function boxFromFields(
   width: number,
   height: number,
   photo: PhotoSize,
-): RedactBox | null {
+): Geometry | null {
   if (![x, y, width, height].every(Number.isFinite)) {
     return null;
   }
@@ -128,7 +140,7 @@ export function boxFromFields(
 }
 
 /** A square box in the middle of the photo, a fifth of its shorter side. */
-export function centredBox(photo: PhotoSize): RedactBox {
+export function centredBox(photo: PhotoSize): Geometry {
   const side = Math.max(1, Math.round(Math.min(photo.width, photo.height) / 5));
   return {
     X: Math.floor((photo.width - side) / 2),

@@ -43,7 +43,7 @@ func TestTiledHEICWithFFmpeg(t *testing.T) {
 	if !near(s.img.At(100, 100), 230, 20, 20) || !near(s.img.At(1100, 780), 20, 20, 230) {
 		t.Fatalf("pattern is not upright: top-left %v, bottom-right %v", s.img.At(100, 100), s.img.At(1100, 780))
 	}
-	out, err := s.Render([]Rect{{0, 0, 300, 200}})
+	out, err := s.Render(Boxes(Rect{0, 0, 300, 200}))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -347,7 +347,7 @@ func TestValidate(t *testing.T) {
 		{"one bad among good", []Rect{{0, 0, 5, 5}, {0, 0, w + 1, 5}}, false},
 	}
 	for _, c := range cases {
-		err := Validate(c.masks, w, h)
+		err := Validate(Boxes(c.masks...), w, h)
 		if (err == nil) != c.ok {
 			t.Fatalf("%s: got %v", c.name, err)
 		}
@@ -383,7 +383,7 @@ func inAny(x, y int, masks []Rect) bool {
 func TestPNGExport(t *testing.T) {
 	s := decode(t, encodePNG(t, noise(97, 61, true)))
 	masks := []Rect{{0, 0, 10, 10}, {90, 55, 7, 6}, {30, 20, 25, 15}, {40, 25, 20, 20}}
-	out, err := s.Render(masks)
+	out, err := s.Render(Boxes(masks...))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -411,7 +411,7 @@ func Test16BitPNGExportStays16Bit(t *testing.T) {
 		src.Pix[i] = byte(i*37 + 1)
 	}
 	s := decode(t, encodePNG(t, src))
-	out, err := s.Render([]Rect{{2, 2, 3, 3}})
+	out, err := s.Render(Boxes(Rect{2, 2, 3, 3}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -430,7 +430,7 @@ func Test16BitPNGExportStays16Bit(t *testing.T) {
 func TestJPEGExport(t *testing.T) {
 	s := decode(t, encodeJPEG(t, noise(203, 101, false), 95))
 	masks := []Rect{{5, 7, 20, 11}, {180, 90, 23, 11}, {100, 40, 1, 1}}
-	img, err := s.masked(masks)
+	img, err := s.masked(Boxes(masks...))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -445,7 +445,7 @@ func TestJPEGExport(t *testing.T) {
 			}
 		}
 	}
-	out, err := s.Render(masks)
+	out, err := s.Render(Boxes(masks...))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -470,10 +470,10 @@ func TestExportsAreIndependent(t *testing.T) {
 	s := decode(t, encodePNG(t, noise(40, 30, false)))
 	pix, _, _ := raster(s.img)
 	before := append([]byte(nil), pix...)
-	if _, err := s.Render([]Rect{{0, 0, 20, 30}}); err != nil {
+	if _, err := s.Render(Boxes(Rect{0, 0, 20, 30})); err != nil {
 		t.Fatal(err)
 	}
-	out, err := s.Render([]Rect{{20, 0, 20, 30}})
+	out, err := s.Render(Boxes(Rect{20, 0, 20, 30}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -518,7 +518,7 @@ func TestExportCarriesOnlyTheProfile(t *testing.T) {
 			if !s.HasProfile() {
 				t.Fatal("profile not read from the source")
 			}
-			out, err := s.Render([]Rect{{0, 0, 2, 2}})
+			out, err := s.Render(Boxes(Rect{0, 0, 2, 2}))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -663,7 +663,7 @@ func TestHEICDecode(t *testing.T) {
 	if _, err := os.Stat(f.work); !os.IsNotExist(err) {
 		t.Fatal("work folder left behind")
 	}
-	out, err := s.Render([]Rect{{0, 0, 5, 5}})
+	out, err := s.Render(Boxes(Rect{0, 0, 5, 5}))
 	if err != nil {
 		t.Fatal(err)
 	}

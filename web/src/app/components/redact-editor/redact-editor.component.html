@@ -1,13 +1,15 @@
 <header class="re-head">
-  <ion-button type="button" fill="clear" color="medium" class="re-back" [disabled]="saving()" (click)="leave()">
-    <ion-icon slot="start" name="arrow-back-outline" aria-hidden="true"></ion-icon>
-    {{ "redact.back" | translate }}
-  </ion-button>
-  <div class="re-title">
-    <h2 class="re-name" id="re-title" [attr.title]="redaction().Name">{{ redaction().Name }}</h2>
-    @if (multiple()) {
-      <span class="re-position">{{ "redact.position" | translate: position() }}</span>
-    }
+  <div class="re-lead">
+    <ion-button type="button" fill="clear" color="medium" class="re-back" [disabled]="saving()" (click)="leave()">
+      <ion-icon slot="start" name="arrow-back-outline" aria-hidden="true"></ion-icon>
+      {{ "redact.back" | translate }}
+    </ion-button>
+    <div class="re-title">
+      <h2 class="re-name" id="re-title" [attr.title]="redaction().Name">{{ redaction().Name }}</h2>
+      @if (multiple()) {
+        <span class="re-position">{{ "redact.position" | translate: position() }}</span>
+      }
+    </div>
   </div>
   <div class="re-tools" role="toolbar" [attr.aria-labelledby]="'re-title'">
     <ion-button
@@ -65,10 +67,6 @@
         {{ "redact.skip" | translate }}
       </ion-button>
     }
-    <ion-button type="button" color="primary" class="re-save" [disabled]="!canSave()" (click)="save()">
-      <ion-icon slot="start" name="download-outline" aria-hidden="true"></ion-icon>
-      {{ (saving() ? "redact.saving" : "redact.save") | translate }}
-    </ion-button>
   </div>
 </header>
 
@@ -89,6 +87,7 @@
 </div>
 
 <div class="re-body">
+  <div class="re-view-wrap">
   <div class="re-viewport">
     <div
       #stage
@@ -106,6 +105,10 @@
         <div
           class="re-mask"
           [class.is-selected]="s.selected"
+          [class.is-blur]="s.blur"
+          [class.is-hidden]="s.hidden"
+          [style.--re-opacity]="s.mask.box.Opacity"
+          [style.--re-blur]="s.blurCqw"
           [style.left.%]="s.rect.left"
           [style.top.%]="s.rect.top"
           [style.width.%]="s.rect.width"
@@ -130,17 +133,39 @@
       }
     </div>
   </div>
+  @if (anyHidden()) {
+    <p class="re-hidden-note" role="status">
+      <ion-icon name="eye-off-outline" aria-hidden="true"></ion-icon>
+      {{ "redact.preview_hidden_note" | translate }}
+    </p>
+  }
+  </div>
 
   <aside class="re-list">
-    <ion-button type="button" fill="outline" class="re-add" [disabled]="saving()" (click)="addMask()">
-      <ion-icon slot="start" name="add-outline" aria-hidden="true"></ion-icon>
-      {{ "redact.add" | translate }}
-    </ion-button>
+    <div class="re-list-actions">
+      <ion-button type="button" fill="outline" class="re-add" [disabled]="saving()" (click)="addMask()">
+        <ion-icon slot="start" name="add-outline" aria-hidden="true"></ion-icon>
+        {{ "redact.add" | translate }}
+      </ion-button>
+      <ion-button
+        type="button"
+        fill="clear"
+        color="medium"
+        class="re-toggle-all"
+        [disabled]="!masks().length"
+        [attr.aria-pressed]="!anyShown() && masks().length > 0"
+        (click)="toggleAllHidden()"
+      >
+        <ion-icon slot="start" [name]="anyShown() ? 'eye-outline' : 'eye-off-outline'" aria-hidden="true"></ion-icon>
+        {{ (anyShown() ? "redact.preview_show_all" : "redact.preview_hide_all") | translate }}
+      </ion-button>
+    </div>
     @if (!masks().length) {
       <p class="re-empty">{{ "redact.save_need_box" | translate }}</p>
     }
     <ol class="re-boxes">
-      @for (m of masks(); track m.id; let i = $index) {
+      @for (row of shown(); track row.mask.id; let i = $index) {
+        @let m = row.mask;
         <li class="re-box" [class.is-selected]="m.id === selectedId()" (focusin)="select(m.id)">
           <fieldset class="re-box-fields" [disabled]="saving()">
             <legend class="re-box-title">{{ "redact.box_n" | translate: { n: i + 1 } }}</legend>
@@ -159,18 +184,80 @@
               </label>
             }
           </fieldset>
-          <ion-button
-            type="button"
-            fill="clear"
-            color="danger"
-            class="re-box-delete"
-            [disabled]="saving()"
-            [attr.aria-label]="'redact.delete_n' | translate: { n: i + 1 }"
-            [attr.title]="'redact.delete' | translate"
-            (click)="deleteMask(m.id)"
-          >
-            <ion-icon slot="icon-only" name="trash-outline" aria-hidden="true"></ion-icon>
-          </ion-button>
+          <div class="re-style" role="radiogroup" [attr.aria-label]="'redact.style' | translate">
+            @for (st of styles; track st) {
+              <button
+                type="button"
+                class="re-style-chip"
+                role="radio"
+                [attr.aria-checked]="m.box.Style === st"
+                [class.active]="m.box.Style === st"
+                [disabled]="saving()"
+                (click)="setStyle(m, st)"
+              >
+                {{ "redact.style." + st | translate }}
+              </button>
+            }
+          </div>
+          <label class="re-field re-strength">
+            @if (m.box.Style === "blur") {
+              <span class="re-field-label">{{ "redact.field.blur" | translate }}</span>
+              <input
+                class="re-range"
+                type="range"
+                min="0.02"
+                max="0.4"
+                step="0.01"
+                [value]="m.box.Blur"
+                [disabled]="saving()"
+                (change)="setStrength(m, $event)"
+              />
+            } @else {
+              <span class="re-field-label">{{ "redact.field.opacity" | translate }}</span>
+              <input
+                class="re-range"
+                type="range"
+                min="0.1"
+                max="1"
+                step="0.05"
+                [value]="m.box.Opacity"
+                [disabled]="saving()"
+                (change)="setStrength(m, $event)"
+              />
+            }
+          </label>
+          @if (row.weak) {
+            <p class="re-weak" role="note">
+              <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon>
+              {{ (m.box.Style === "blur" ? "redact.warn_blur" : "redact.warn_opacity") | translate }}
+            </p>
+          }
+          <div class="re-box-buttons">
+            <ion-button
+              type="button"
+              fill="clear"
+              color="medium"
+              class="re-box-eye"
+              [attr.aria-pressed]="row.hidden"
+              [attr.aria-label]="(row.hidden ? 'redact.preview_show_n' : 'redact.preview_hide_n') | translate: { n: i + 1 }"
+              [attr.title]="(row.hidden ? 'redact.preview_show' : 'redact.preview_hide') | translate"
+              (click)="toggleHidden(m.id)"
+            >
+              <ion-icon slot="icon-only" [name]="row.hidden ? 'eye-off-outline' : 'eye-outline'" aria-hidden="true"></ion-icon>
+            </ion-button>
+            <ion-button
+              type="button"
+              fill="clear"
+              color="danger"
+              class="re-box-delete"
+              [disabled]="saving()"
+              [attr.aria-label]="'redact.delete_n' | translate: { n: i + 1 }"
+              [attr.title]="'redact.delete' | translate"
+              (click)="deleteMask(m.id)"
+            >
+              <ion-icon slot="icon-only" name="trash-outline" aria-hidden="true"></ion-icon>
+            </ion-button>
+          </div>
         </li>
       }
     </ol>

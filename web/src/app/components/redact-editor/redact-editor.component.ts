@@ -12,11 +12,12 @@ import {
 } from "@angular/core";
 import { IonButton, IonIcon } from "@ionic/angular";
 import { TranslatePipe, TranslateService } from "@ngx-translate/core";
-import { Redaction, RedactBox, RedactSaved } from "../../models/bridge";
+import { Redaction, RedactBox, RedactSaved, RedactStyle } from "../../models/bridge";
 import { ApiService } from "../../services/api.service";
 import { FeedbackService } from "../../services/feedback.service";
 import {
   Corner,
+  Geometry,
   Mask,
   MaskHistory,
   PhotoSize,
@@ -36,7 +37,7 @@ import {
   zoomOut,
 } from "./mask-model";
 
-type BoxField = keyof RedactBox;
+type BoxField = keyof Geometry;
 
 /** A pointer gesture in progress on the photo. */
 type Drag =
@@ -83,6 +84,8 @@ export class RedactEditorComponent {
   private readonly translate = inject(TranslateService);
 
   readonly redaction = input.required<Redaction>();
+  /** The style suggested and new boxes start with; each box can change it. */
+  readonly defaultStyle = input<RedactStyle>("box");
   /** Where this photo is in the list being reviewed. */
   readonly position = input<{ n: number; total: number }>({ n: 1, total: 1 });
   /** Emitted after this photo was saved (with the copy) or skipped (null). */
@@ -93,9 +96,9 @@ export class RedactEditorComponent {
   private readonly stage = viewChild.required<ElementRef<HTMLElement>>("stage");
 
   private nextId = 0;
-  /** The suggestions as opened. Ids are handed out once per opened photo. */
+  /** The suggestions as opened, in the default style. Ids are handed out once per opened photo. */
   private readonly opened = computed<readonly Mask[]>(() =>
-    (this.redaction().Masks ?? []).map((box) => ({ id: this.nextId++, box })),
+    (this.redaction().Masks ?? []).map((box) => ({ id: this.nextId++, box: this.styled(box) })),
   );
   private readonly history = linkedSignal<readonly Mask[], MaskHistory>({
     source: this.opened,
@@ -107,15 +110,26 @@ export class RedactEditorComponent {
 
   /** A mask being moved or resized, shown before the gesture is committed. */
   private readonly live = signal<Mask | null>(null);
-  protected readonly draft = signal<RedactBox | null>(null);
+  protected readonly draft = signal<Geometry | null>(null);
+  /**
+   * Masks whose effect is hidden in the preview only, by id. Hiding is not an
+   * edit: it is not in undo history and never changes what is saved. It
+   * resets for each photo.
+   */
+  private readonly hidden = linkedSignal<Redaction, ReadonlySet<number>>({
+    source: this.redaction,
+    computation: () => new Set(),
+  });
   protected readonly selectedId = linkedSignal<Redaction, number | null>({
     source: this.redaction,
     computation: () => null,
   });
   protected readonly zoom = linkedSignal<Redaction, number>({ source: this.redaction, computation: () => 1 });
   protected readonly corners = CORNERS;
+  protected readonly styles: readonly RedactStyle[] = ["box", "blur"];
   protected readonly fields = FIELDS;
-  protected readonly saving = signal(false);
+  /** True while a save is in flight; the page's Save button reads it. */
+  readonly saving = signal(false);
 
   protected readonly photo = computed<PhotoSize>(() => ({
     width: this.redaction().Width,
@@ -128,7 +142,19 @@ export class RedactEditorComponent {
   });
   /** Masks and the draft as percentages of the photo, so zoom and window size never move them. */
   protected readonly shown = computed(() =>
-    this.masks().map((m) => ({ mask: m, rect: this.percent(m.box), selected: m.id === this.selectedId() })),
+    this.masks().map((m) => {
+      const rect = this.percent(m.box);
+      return {
+        mask: m,
+        rect,
+        selected: m.id === this.selectedId(),
+        hidden: this.hidden().has(m.id),
+        blur: m.box.Style === "blur",
+        // Blur sigma in % of the stage width (the stage is a size container).
+        blurCqw: m.box.Blur * rect.width,
+        weak: this.weak(m.box),
+      };
+    }),
   );
   protected readonly shownDraft = computed(() => {
     const d = this.draft();
@@ -137,9 +163,13 @@ export class RedactEditorComponent {
   protected readonly selected = computed(
     () => this.masks().find((m) => m.id === this.selectedId()) ?? null,
   );
+  /** True when at least one current mask shows its effect in the preview. */
+  protected readonly anyShown = computed(() => this.masks().some((m) => !this.hidden().has(m.id)));
+  /** True when at least one current mask is hidden in the preview. */
+  protected readonly anyHidden = computed(() => this.masks().some((m) => this.hidden().has(m.id)));
   protected readonly canUndo = computed(() => this.history().past.length > 0);
   protected readonly canRedo = computed(() => this.history().future.length > 0);
-  protected readonly canSave = computed(() => this.masks().length > 0 && !this.saving());
+  readonly canSave = computed(() => this.masks().length > 0 && !this.saving());
   protected readonly dirty = computed(() => !sameMasks(this.history().present, this.saved()));
   protected readonly previewSrc = computed(() => `data:image/jpeg;base64,${this.redaction().Preview}`);
   protected readonly aspect = computed(() => this.photo().width / this.photo().height);
@@ -155,7 +185,54 @@ export class RedactEditorComponent {
     });
   }
 
-  private percent(b: RedactBox): { left: number; top: number; width: number; height: number } {
+  /** A new box in the default style at the default strength. */
+  private styled(g: Geometry): RedactBox {
+    return { ...g, Style: this.defaultStyle(), Opacity: 1, Blur: this.redaction().BlurWarnBelow };
+  }
+
+  /** Below the measured thresholds recognition could likely still match the face. */
+  private weak(b: RedactBox): boolean {
+    const r = this.redaction();
+    return b.Style === "blur" ? b.Blur < r.BlurWarnBelow : b.Opacity < r.OpacityWarnBelow;
+  }
+
+  /** Shows or hides one mask's effect in the preview. */
+  protected toggleHidden(id: number): void {
+    this.hidden.update((h) => {
+      const next = new Set(h);
+      if (!next.delete(id)) {
+        next.add(id);
+      }
+      return next;
+    });
+  }
+
+  /** Hides every mask in the preview while any is shown; otherwise shows them all. */
+  protected toggleAllHidden(): void {
+    this.hidden.set(this.anyShown() ? new Set(this.masks().map((m) => m.id)) : new Set());
+  }
+
+  protected setStyle(mask: Mask, style: RedactStyle): void {
+    if (!this.saving() && mask.box.Style !== style) {
+      this.replaceBox(mask.id, { ...mask.box, Style: style });
+    }
+  }
+
+  /** Applies the opacity or blur slider of one mask. */
+  protected setStrength(mask: Mask, event: Event): void {
+    const v = (event.target as HTMLInputElement).valueAsNumber;
+    if (this.saving() || !Number.isFinite(v)) {
+      return;
+    }
+    const box = mask.box.Style === "blur" ? { ...mask.box, Blur: v } : { ...mask.box, Opacity: v };
+    this.replaceBox(mask.id, box);
+  }
+
+  private replaceBox(id: number, box: RedactBox): void {
+    this.apply(this.history().present.map((m) => (m.id === id ? { ...m, box } : m)));
+  }
+
+  private percent(b: Geometry): { left: number; top: number; width: number; height: number } {
     const { width, height } = this.photo();
     return {
       left: (b.X / width) * 100,
@@ -177,7 +254,7 @@ export class RedactEditorComponent {
     if (this.saving()) {
       return;
     }
-    const mask = { id: this.nextId++, box: centredBox(this.photo()) };
+    const mask = { id: this.nextId++, box: this.styled(centredBox(this.photo())) };
     this.apply([...this.history().present, mask]);
     this.selectedId.set(mask.id);
   }
@@ -189,6 +266,10 @@ export class RedactEditorComponent {
     this.apply(this.history().present.filter((m) => m.id !== id));
     if (this.selectedId() === id) {
       this.selectedId.set(null);
+    }
+    // A box restored by undo comes back visible.
+    if (this.hidden().has(id)) {
+      this.toggleHidden(id);
     }
   }
 
@@ -220,13 +301,13 @@ export class RedactEditorComponent {
   protected setField(mask: Mask, field: BoxField, event: Event): void {
     const el = event.target as HTMLInputElement;
     const b = { ...mask.box, [field]: el.valueAsNumber };
-    const next = boxFromFields(b.X, b.Y, b.Width, b.Height, this.photo());
-    if (!next || this.saving()) {
+    const g = boxFromFields(b.X, b.Y, b.Width, b.Height, this.photo());
+    if (!g || this.saving()) {
       el.value = String(mask.box[field]);
       return;
     }
-    this.apply(this.history().present.map((m) => (m.id === mask.id ? { ...m, box: next } : m)));
-    el.value = String(next[field]);
+    this.replaceBox(mask.id, { ...mask.box, ...g });
+    el.value = String(g[field]);
   }
 
   private point(e: PointerEvent): { x: number; y: number } {
@@ -309,7 +390,7 @@ export class RedactEditorComponent {
         this.selectedId.set(null);
         return;
       }
-      const mask = { id: this.nextId++, box };
+      const mask = { id: this.nextId++, box: this.styled(box) };
       this.apply([...this.history().present, mask]);
       this.selectedId.set(mask.id);
       return;
@@ -388,7 +469,7 @@ export class RedactEditorComponent {
   }
 
   /** Saves a copy with the current boxes. Edits are locked until Go answers. */
-  protected async save(): Promise<void> {
+  async save(): Promise<void> {
     if (!this.canSave()) {
       return;
     }

@@ -4,7 +4,18 @@
       <h1>{{ "process.title" | translate }}</h1>
       <p class="lead">{{ (anyReplaceOriginal() ? "process.claim_replace" : "process.claim") | translate }}</p>
     </div>
-    @if (view() !== "redact") {
+    @if (view() === "redact") {
+      <ion-button
+        type="button"
+        color="primary"
+        class="process-redact-save"
+        [disabled]="!redactCanSave()"
+        (click)="saveRedaction()"
+      >
+        <ion-icon slot="start" name="download-outline" aria-hidden="true"></ion-icon>
+        {{ (redactSaving() ? "redact.saving" : "redact.save") | translate }}
+      </ion-button>
+    } @else {
       <ion-button
         type="button"
         fill="clear"
@@ -197,6 +208,20 @@
               <ng-container *ngTemplateOutlet="switchOption; context: { $implicit: keepOrientation, key: 'scrub.keep_orientation' }" />
             }
 
+            @if (redact()) {
+              <div class="proc-option-block">
+                <section class="section" aria-labelledby="redact-style-label">
+                  <h3 class="section-title" id="redact-style-label">{{ "redact.style" | translate }}</h3>
+                  <div class="proc-mode-grid" role="radiogroup" [attr.aria-labelledby]="'redact-style-label'">
+                    @for (v of ["box", "blur"]; track v) {
+                      <ng-container *ngTemplateOutlet="radioOption; context: { $implicit: redactStyle, value: v, key: 'redact.style' }" />
+                    }
+                  </div>
+                  <p class="choice-help">{{ "redact.style_note" | translate }}</p>
+                </section>
+              </div>
+            }
+
             @if (doppler()) {
               <div class="proc-option-block">
                 <section class="section" aria-labelledby="process-mode-label">
@@ -261,6 +286,7 @@
       <app-redact-editor
         [redaction]="r"
         [position]="redactPosition()"
+        [defaultStyle]="redactStyle()"
         (done)="nextRedaction($event)"
         (closed)="finishRedaction()"
       />
@@ -286,18 +312,56 @@
       </p>
 
       <ul class="rd-grid">
-        @for (r of redactResults(); track $index) {
+        @for (r of redactResults(); track $index; let ri = $index) {
           <li class="rd-card" [class.is-muted]="r.outcome !== 'saved'">
             @if (r.saved; as s) {
-              @if (s.Preview) {
-                <img
-                  class="rd-preview"
-                  [src]="'data:image/jpeg;base64,' + s.Preview"
-                  [attr.width]="s.PreviewWidth"
-                  [attr.height]="s.PreviewHeight"
-                  alt=""
-                />
+              @let v = resultView(ri);
+              @if (r.original) {
+                <div class="rd-views" role="radiogroup" [attr.aria-label]="'redact.view.label' | translate">
+                  @for (opt of resultViewOptions; track opt) {
+                    <button
+                      type="button"
+                      class="re-style-chip"
+                      role="radio"
+                      [attr.aria-checked]="v === opt"
+                      [class.active]="v === opt"
+                      (click)="setResultView(ri, opt)"
+                    >
+                      {{ "redact.view." + opt | translate }}
+                    </button>
+                  }
+                </div>
               }
+              <div class="rd-images" [class.is-side]="v === 'side'">
+                @if (r.original && v !== "redacted") {
+                  <figure class="rd-figure">
+                    <img
+                      class="rd-preview"
+                      [src]="'data:image/jpeg;base64,' + r.original.preview"
+                      [attr.width]="r.original.width"
+                      [attr.height]="r.original.height"
+                      alt=""
+                    />
+                    @if (v === "side") {
+                      <figcaption class="rd-caption">{{ "redact.view.original" | translate }}</figcaption>
+                    }
+                  </figure>
+                }
+                @if (s.Preview && v !== "original") {
+                  <figure class="rd-figure">
+                    <img
+                      class="rd-preview"
+                      [src]="'data:image/jpeg;base64,' + s.Preview"
+                      [attr.width]="s.PreviewWidth"
+                      [attr.height]="s.PreviewHeight"
+                      alt=""
+                    />
+                    @if (v === "side") {
+                      <figcaption class="rd-caption">{{ "redact.view.redacted" | translate }}</figcaption>
+                    }
+                  </figure>
+                }
+              </div>
               <div class="rd-meta">
                 <span class="rd-name" [attr.title]="s.Path">{{ basename(s.Path) }}</span>
                 <ion-button type="button" fill="clear" color="dark" (click)="reveal(s.Path)">
@@ -318,10 +382,6 @@
       </ul>
 
       <div class="action-bar action-bar-center sc-results-actions">
-        <ion-button type="button" fill="clear" color="medium" (click)="backToFiles()">
-          <ion-icon slot="start" name="arrow-back-outline" aria-hidden="true"></ion-icon>
-          {{ "redact.back_to_files" | translate }}
-        </ion-button>
         <ion-button type="button" fill="clear" color="tertiary" class="n-btn-more" (click)="processMore()">
           <ion-icon slot="start" name="add-outline" aria-hidden="true"></ion-icon>
           {{ "process.more" | translate }}

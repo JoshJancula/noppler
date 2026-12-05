@@ -13,12 +13,14 @@ function photo(i: number): Redaction {
     Name: `p${i}.png`,
     Width: 40,
     Height: 30,
-    Preview: "",
+    Preview: "ORIG",
     PreviewWidth: 40,
     PreviewHeight: 30,
     Masks: [],
     Detection: "none",
     OutputFormat: "png",
+    BlurWarnBelow: 0.16,
+    OpacityWarnBelow: 1,
   };
 }
 
@@ -32,6 +34,7 @@ async function setup(files: string[]) {
     OpenRedaction: vi.fn(async (i: number) => photo(i)),
     CloseRedaction: vi.fn().mockResolvedValue(undefined),
     RevealPath: vi.fn().mockResolvedValue(undefined),
+    ExportRedaction: vi.fn().mockResolvedValue(saved("/a/one_redacted.jpg")),
   };
   const feedback = { error: vi.fn().mockResolvedValue(undefined), confirm: vi.fn().mockResolvedValue(true), success: vi.fn() };
   TestBed.configureTestingModule({
@@ -126,10 +129,18 @@ describe("ProcessPage redaction", () => {
     await t.settle();
     expect(t.backend.RevealPath).toHaveBeenCalledWith("/a/one_redacted.jpg");
 
-    t.page.backToFiles();
-    await t.settle();
-    expect(t.page.view()).toBe("form");
-    expect(t.page.files()).toHaveLength(3);
+    // Redacted by default; the original, or both side by side, on request.
+    const srcs = () => [...cards[0].querySelectorAll<HTMLImageElement>(".rd-preview")].map((i) => i.getAttribute("src"));
+    const view = (i: number) => cards[0].querySelectorAll<HTMLElement>(".rd-views button")[i];
+    expect(srcs()).toEqual(["data:image/jpeg;base64,AAAA"]);
+    view(1).click();
+    t.fixture.detectChanges();
+    expect(srcs()).toEqual(["data:image/jpeg;base64,ORIG"]);
+    view(2).click();
+    t.fixture.detectChanges();
+    expect(srcs()).toEqual(["data:image/jpeg;base64,ORIG", "data:image/jpeg;base64,AAAA"]);
+    expect(cards[0].querySelector(".rd-images")!.classList).toContain("is-side");
+    expect(t.el.textContent).not.toContain("redact.back_to_files");
     t.el.remove();
   });
 
@@ -146,6 +157,25 @@ describe("ProcessPage redaction", () => {
     expect(t.page.view()).toBe("form");
     expect(focus.mock.contexts.at(-1)).toBe(t.option("redact"));
     focus.mockRestore();
+    t.el.remove();
+  });
+
+  it("puts the editor's Save in the page header, in place of History", async () => {
+    const t = await setup(["/a/one.jpg", "/a/two.jpg"]);
+    t.option("redact").click();
+    await t.settle();
+    await t.page.run();
+    await t.settle();
+    const save = () => t.el.querySelector<HTMLElement>(".process-redact-save");
+    expect(t.el.querySelector(".process-history-open")).toBeNull();
+    // No boxes yet (the mock photo has none), so Save is off until one is added.
+    expect((save() as unknown as { disabled: boolean }).disabled).toBe(true);
+    t.el.querySelector<HTMLElement>(".re-add")!.click();
+    t.fixture.detectChanges();
+    expect((save() as unknown as { disabled: boolean }).disabled).toBe(false);
+    save()!.click();
+    await vi.waitFor(() => expect(t.backend.ExportRedaction).toHaveBeenCalledTimes(1));
+    expect(t.backend.ExportRedaction.mock.lastCall![0]).toBe("s0");
     t.el.remove();
   });
 
