@@ -75,7 +75,7 @@ const saveAttempts = 20
 // name beside it, and never replaces a file. The staged file is read back and
 // checked with Verify before it is published. It returns the path written.
 // dest's extension is not checked; use OutputPath first.
-func (s *Snapshot) Save(dest string, masks []Rect) (string, error) {
+func (s *Snapshot) Save(dest string, masks []Mask) (string, error) {
 	data, err := s.Render(masks)
 	if err != nil {
 		return "", err

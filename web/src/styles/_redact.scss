@@ -15,13 +15,22 @@
   gap: var(--n-space-2) var(--n-space-3);
 }
 
+// Back and the file name sit together on one line at the top left.
+.re-lead {
+  display: flex;
+  flex: 1 1 18rem;
+  align-items: center;
+  gap: var(--n-space-3);
+  min-width: 0;
+}
+
 .re-back {
   margin: 0;
 }
 
 .re-title {
   display: flex;
-  flex: 1 1 12rem;
+  flex: 1 1 auto;
   align-items: baseline;
   gap: var(--n-space-3);
   min-width: 0;
@@ -47,7 +56,9 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--n-space-1);
+  margin-inline-start: auto;
 
   ion-button {
     margin: 0;
@@ -58,9 +69,7 @@
   width: var(--n-space-3);
 }
 
-.re-save {
-  margin-inline-start: var(--n-space-2);
-}
+
 
 .re-notes {
   display: grid;
@@ -94,6 +103,33 @@
   align-items: start;
 }
 
+.re-view-wrap {
+  position: relative;
+  min-width: 0;
+}
+
+// Shown over the photo, so it never moves the layout.
+.re-hidden-note {
+  position: absolute;
+  inset-block-end: var(--n-space-3);
+  inset-inline: var(--n-space-3);
+  display: flex;
+  align-items: center;
+  justify-self: center;
+  gap: var(--n-space-2);
+  width: fit-content;
+  max-width: calc(100% - 2 * var(--n-space-3));
+  margin: 0 auto;
+  padding: var(--n-space-1) var(--n-space-3);
+  border: var(--n-line) solid var(--n-border);
+  border-radius: var(--n-radius-md);
+  background: var(--n-surface);
+  box-shadow: var(--n-shadow-card);
+  color: var(--n-muted);
+  font-size: var(--n-text-xs);
+  pointer-events: none;
+}
+
 .re-viewport {
   display: flex;
   height: var(--re-view-h);
@@ -112,6 +148,7 @@
   width: calc(min(100cqw, 100cqh * var(--re-aspect)) * var(--re-zoom));
   aspect-ratio: var(--re-aspect);
   margin: auto;
+  container-type: inline-size;
   cursor: crosshair;
   touch-action: none;
   user-select: none;
@@ -133,12 +170,41 @@
   position: absolute;
   box-sizing: border-box;
   border: var(--n-line) solid var(--n-redact-edge);
-  background: var(--n-redact-fill);
+  // A black box shows its real opacity; the selected one is see-through
+  // while it is placed, so the face under it stays visible.
+  background: color-mix(in srgb, var(--n-redact-solid) calc(var(--re-opacity, 1) * 100%), transparent);
   cursor: move;
 
   &.is-selected {
     @include focus-ring;
     outline-offset: 0;
+    background: var(--n-redact-fill);
+  }
+
+  // Blur: the same Gaussian the export applies (sigma in % of the stage
+  // width), in a soft oval inside the box.
+  &.is-blur {
+    border-style: dashed;
+    background: none;
+
+    &::before {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      backdrop-filter: blur(calc(var(--re-blur, 0) * 1cqw));
+      content: "";
+      mask-image: radial-gradient(closest-side, var(--n-redact-solid) 85%, transparent 100%);
+    }
+  }
+
+  // Hidden in the preview only: the outline stays so the box can be found.
+  &.is-hidden {
+    border-style: dashed;
+    background: none;
+
+    &::before {
+      display: none;
+    }
   }
 
   &.is-draft {
@@ -189,8 +255,31 @@
   align-content: start;
 }
 
+.re-list-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--n-space-2);
+
+  ion-button {
+    margin: 0;
+  }
+}
+
 .re-add {
-  margin: 0;
+  flex: 1 1 auto;
+}
+
+// Level with the box title, so the fields below use the full width.
+.re-box-buttons {
+  position: absolute;
+  inset-block-start: var(--n-space-1);
+  inset-inline-end: var(--n-space-2);
+  display: flex;
+  gap: var(--n-space-1);
+
+  ion-button {
+    margin: 0;
+  }
 }
 
 .re-empty {
@@ -208,9 +297,11 @@
 }
 
 .re-box {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--n-space-1);
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--n-space-2);
   padding: var(--n-space-2) var(--n-space-3);
   border: var(--n-line) solid var(--n-border);
   border-radius: var(--n-radius-md);
@@ -267,6 +358,59 @@
   margin: 0;
 }
 
+
+
+.re-style {
+  display: flex;
+  gap: var(--n-space-1);
+}
+
+.re-style-chip {
+  flex: 1 1 0;
+  min-height: 2rem;
+  padding: 0 var(--n-space-2);
+  border: var(--n-line) solid var(--n-border);
+  border-radius: var(--n-radius-md);
+  background: var(--n-field-bg);
+  color: var(--n-fg);
+  font: inherit;
+  font-size: var(--n-text-sm);
+  cursor: pointer;
+
+  &.active {
+    border-color: var(--n-accent);
+    background: var(--n-selected);
+    color: var(--n-selected-text);
+  }
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+
+  &:disabled {
+    cursor: default;
+  }
+}
+
+.re-range {
+  width: 100%;
+  accent-color: var(--n-accent);
+}
+
+.re-weak {
+  display: flex;
+  gap: var(--n-space-2);
+  margin: 0;
+  color: var(--n-warn-text);
+  font-size: var(--n-text-xs);
+  line-height: var(--n-leading-snug);
+
+  ion-icon {
+    flex: 0 0 auto;
+    margin-top: 0.15em;
+  }
+}
+
 @media (max-width: 900px) {
   .re-body {
     grid-template-columns: minmax(0, 1fr);
@@ -305,6 +449,32 @@
   &.is-muted {
     color: var(--n-muted);
   }
+}
+
+.rd-views {
+  display: flex;
+  gap: var(--n-space-1);
+}
+
+.rd-images {
+  display: grid;
+  gap: var(--n-space-3);
+
+  &.is-side {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.rd-figure {
+  display: grid;
+  gap: var(--n-space-1);
+  margin: 0;
+}
+
+.rd-caption {
+  color: var(--n-muted);
+  font-size: var(--n-text-xs);
+  text-align: center;
 }
 
 .rd-preview {

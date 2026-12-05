@@ -67,7 +67,7 @@ func TestSaveNeverReplaces(t *testing.T) {
 	if err := os.WriteFile(dest, []byte("existing"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	got, err := s.Save(dest, []Rect{{0, 0, 10, 10}})
+	got, err := s.Save(dest, Boxes(Rect{0, 0, 10, 10}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestSaveNeverReplaces(t *testing.T) {
 func TestSaveRejectsBadMasks(t *testing.T) {
 	dir := t.TempDir()
 	s := decode(t, encodePNG(t, noise(10, 10, false)))
-	if _, err := s.Save(filepath.Join(dir, "x.png"), []Rect{{5, 5, 10, 10}}); !errors.Is(err, ErrMasks) {
+	if _, err := s.Save(filepath.Join(dir, "x.png"), Boxes(Rect{5, 5, 10, 10})); !errors.Is(err, ErrMasks) {
 		t.Fatalf("got %v", err)
 	}
 	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
@@ -149,7 +149,7 @@ func TestSaveRetriesWhenTheNameIsTakenMeanwhile(t *testing.T) {
 		}
 		return real(d, perm, r, check)
 	}
-	got, err := s.Save(dest, []Rect{{0, 0, 2, 2}})
+	got, err := s.Save(dest, Boxes(Rect{0, 0, 2, 2}))
 	if err != nil || got != filepath.Join(dir, "x-1.png") {
 		t.Fatalf("wrote %s %v", got, err)
 	}

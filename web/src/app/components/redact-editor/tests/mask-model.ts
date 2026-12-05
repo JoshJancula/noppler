@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { RedactBox } from "../../../models/bridge";
 import {
   Mask,
   boxFromFields,
@@ -17,6 +18,9 @@ import {
 } from "../mask-model";
 
 const photo = { width: 4000, height: 3000 };
+const solid = (X: number, Y: number, Width: number, Height: number): RedactBox => ({
+  X, Y, Width, Height, Style: "box", Opacity: 1, Blur: 0.16,
+});
 
 describe("mask geometry", () => {
   it("rounds a drawn box outward so it covers at least what was drawn", () => {
@@ -42,17 +46,17 @@ describe("mask geometry", () => {
   });
 
   it("moves in whole pixels and keeps boxes inside", () => {
-    const b = { X: 10, Y: 10, Width: 100, Height: 50 };
+    const b = solid(10, 10, 100, 50);
     expect(moveBox(b, 5.4, -2.6, photo)).toEqual({ ...b, X: 15, Y: 7 });
     expect(moveBox(b, -100, 9000, photo)).toEqual({ ...b, X: 0, Y: 2950 });
   });
 
   it("resizes from a corner, keeping the opposite corner", () => {
-    const b = { X: 100, Y: 100, Width: 100, Height: 100 };
-    expect(resizeBox(b, "se", 250.5, 260, photo)).toEqual({ X: 100, Y: 100, Width: 151, Height: 160 });
-    expect(resizeBox(b, "nw", 50, 80, photo)).toEqual({ X: 50, Y: 80, Width: 150, Height: 120 });
+    const b = { ...solid(100, 100, 100, 100), Style: "blur" as const };
+    expect(resizeBox(b, "se", 250.5, 260, photo)).toEqual({ ...b, X: 100, Y: 100, Width: 151, Height: 160 });
+    expect(resizeBox(b, "nw", 50, 80, photo)).toMatchObject({ X: 50, Y: 80, Width: 150, Height: 120, Style: "blur" });
     // Dragging past the fixed corner flips the box instead of inverting it.
-    expect(resizeBox(b, "ne", 20, 300, photo)).toEqual({ X: 20, Y: 200, Width: 80, Height: 100 });
+    expect(resizeBox(b, "ne", 20, 300, photo)).toMatchObject({ X: 20, Y: 200, Width: 80, Height: 100 });
   });
 
   it("turns typed fields into a valid box", () => {
@@ -81,7 +85,7 @@ describe("mask geometry", () => {
 });
 
 describe("mask history", () => {
-  const m = (id: number, x: number): Mask => ({ id, box: { X: x, Y: 0, Width: 5, Height: 5 } });
+  const m = (id: number, x: number): Mask => ({ id, box: solid(x, 0, 5, 5) });
 
   it("undoes and redoes every change and drops redo after a new edit", () => {
     let h = startHistory([m(1, 0)]);
@@ -102,5 +106,11 @@ describe("mask history", () => {
   it("does not record a change that changes nothing", () => {
     const h = startHistory([m(1, 0)]);
     expect(commit(h, [m(1, 0)])).toBe(h);
+  });
+
+  it("records style and strength changes", () => {
+    const h = startHistory([m(1, 0)]);
+    expect(commit(h, [{ id: 1, box: { ...solid(0, 0, 5, 5), Style: "blur" } }]).past).toHaveLength(1);
+    expect(commit(h, [{ id: 1, box: { ...solid(0, 0, 5, 5), Opacity: 0.5 } }]).past).toHaveLength(1);
   });
 });
