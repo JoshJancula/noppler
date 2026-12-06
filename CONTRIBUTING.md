@@ -2,16 +2,41 @@
 
 ## Build
 
+Host Go (CGO-free CLI in `bin/`; `VERSION=...` sets the version):
+
 ```bash
-make build            # CGO-free CLI in bin/ (VERSION=... sets the version)
-make docker-image     # noppler:local runtime image (noppler + ffmpeg)
+make build
 make desktop          # Angular UI, then the Wails app (host CGO)
-./scripts/build/build-with-docker.sh [--desktop] [--install]   # pinned toolchain
+make docker-image     # noppler:local runtime image (CLI + ffmpeg)
+```
+
+A host build uses ffmpeg and ffprobe from PATH, or Docker when they are
+missing. `make docker-image` builds that fallback image.
+
+### Build with Docker 
+
+[`build-with-docker.sh`](scripts/build/build-with-docker.sh)
+builds the CLI with the pinned Go and Node versions from the
+[`Dockerfile`](Dockerfile) `dev` stage, then builds `noppler:local` by default
+(skip with `--no-runtime-image`). Inventory:
+[`scripts/build/README.md`](scripts/build/README.md).
+
+```bash
+./scripts/build/build-with-docker.sh --install
+./scripts/build/build-with-docker.sh --desktop --install
+make build-with-docker ARGS='--install'   # same script
 ```
 
 `--install` puts the CLI in `~/.local/bin` and, with `--desktop` on macOS, the
-app in `~/Applications/noppler.app`. A source build uses ffmpeg and ffprobe
-from your PATH, or Docker when they are missing.
+app in `~/Applications/noppler.app`. `--desktop` still needs host Go (and
+Xcode on macOS, or GTK/WebKit on Linux) for the native window.
+
+Run lint & tests:
+
+```bash
+docker compose run --rm dev make test
+docker compose run --rm dev make lint
+```
 
 ## Test
 
@@ -27,7 +52,8 @@ The full attack matrix takes about 45 minutes. `GOMAXPROCS=4` keeps the
 machine usable meanwhile.
 
 Real recordings: download AeroSonicDB v0.3 and FSD50K into the ignored
-`local/datasets/`, then
+`local/datasets/`, then run
+[`prepare-real-clips.sh`](scripts/test/prepare-real-clips.sh):
 
 ```bash
 scripts/test/prepare-real-clips.sh local/datasets local/realclips
@@ -83,7 +109,8 @@ desktop flow. Read it before a change that touches more than one package.
   in [`agents/skills/noppler-i18n/SKILL.md`](agents/skills/noppler-i18n/SKILL.md).
 - Agent skills: edit `agents/`, then `make sync-agent-assets`
   (`make sync-agent-assets-check` checks drift).
-- Scripts are split by role: `scripts/build`, `scripts/test`, `scripts/util`.
+- Scripts are split by role: [`scripts/build`](scripts/build),
+  [`scripts/test`](scripts/test), [`scripts/util`](scripts/util).
 - Project license is Apache-2.0; contributions are accepted under it. Flag GPL,
   AGPL and LGPL dependencies before use. If a new dependency has its own
   NOTICE file, it ships automatically in `THIRD_PARTY_LICENSES.txt`.
@@ -113,7 +140,8 @@ ffmpeg and its codec libraries are pinned, with checksums, in
 [`build-ffmpeg.sh`](scripts/build/build-ffmpeg.sh). The build is LGPL only
 and fails if configure reports another license. Changing the script rebuilds
 ffmpeg in CI; otherwise the cached build is reused. To build the release
-archives for your own platform:
+archives for your own platform with
+[`package-release.sh`](scripts/build/package-release.sh):
 
 ```bash
 scripts/build/build-ffmpeg.sh build/ffmpeg

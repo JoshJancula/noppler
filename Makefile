@@ -55,7 +55,7 @@ desktop: frontend
 docker-image:
 	VERSION="$(BUILD_VERSION)" bash scripts/build/docker-image.sh
 
-# Docker toolchain build; pass flags after -- e.g. make build-with-docker -- --install
+# Docker toolchain build; e.g. make build-with-docker ARGS='--install'
 build-with-docker:
 	VERSION="$(BUILD_VERSION)" bash scripts/build/build-with-docker.sh $(ARGS)
 
