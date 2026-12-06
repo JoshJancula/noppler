@@ -47,8 +47,9 @@ phases — stop after each reviewable checkpoint for user testing.
 
 Primary stack: Go (root + `desktop/`), Angular (`web/`), Wails v2, Docker
 runtime image with ffmpeg, Make/shell under `scripts/{build,test,util}/`.
-UI: error modal for failures; never left-accent card borders; sync locales via
-`make sync-locales`. Angular tests live in sibling `tests/` directories.
+UI: error modal for failures; screenshot and inspect changes with
+`scripts/util/ui-shots.mjs` (see `noppler-ui`); never left-accent card borders;
+sync locales via `make sync-locales`. Angular tests live in sibling `tests/` directories.
 
 ## Escalation
 

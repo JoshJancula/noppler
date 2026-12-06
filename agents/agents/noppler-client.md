@@ -27,7 +27,10 @@ Own Angular (`web/`) and Wails presentation/`internal/desktop` adapter work.
 - Theme and Language are the first two Settings panels. Light/dark/system required.
 - The window is resizable: never design to 1100x760. Fluid centred layout, no
   px layout widths, no colour literals outside `_tokens.scss`. Verify light and
-  dark at 880/1100/1440/1920 wide before calling UI work done .
+  dark at 880/1100/1440/1920 wide before calling UI work done: capture with
+  `scripts/util/ui-shots.mjs` using realistic content and the pending states,
+  open the screenshots, and fix any `OVERFLOW` line. Follow the "Look and feel"
+  rules in `noppler-ui`; tests passing is not enough.
 - Every user-visible string is an i18n key. Edit `internal/i18n/locales`, then
   `make sync-locales`.
 - Angular unit tests live in sibling `tests/` directories.

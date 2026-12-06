@@ -100,10 +100,39 @@ forgetting this; default to these roles on every control. Tokens in
   `color="danger"`. See Settings log retention, error modal Hide details, and
   scrub Hide values.
 
+## Look and feel
+
+Passing tests do not make a UI good. Check each rule against the screenshots.
+
+- Dialogs and overlays fit the viewport at 880x640 and every wider size, never
+  cut off. Cap the panel with `max-height` in `vh`/`dvh` and give the body the
+  space left after the header and footer (flex column, body `overflow: auto`).
+- One primary visual per view. To compare two images use a slider or a switch,
+  not several large panels. No lopsided grids (a 2+1 of huge images): use one
+  image, or an even row that reflows.
+- Control labels never wrap. Keep them to a word or two, set
+  `white-space: nowrap`, and put the explanation in a caption.
+- Close is an icon-only `ion-button` (`close-outline`) with an `aria-label`,
+  never a text button in the header, and Escape closes the dialog.
+- A modal viewer dims and hides what is behind it. The editor must not show
+  through the backdrop.
+- While work is pending never show a state that looks like an error: solid
+  black, an empty box, a broken image. Show an explicit processing state, then
+  reveal the result in one step.
+- Long work gets a progress screen with Cancel, like the existing processing
+  views. Do not leave the user on a frozen control.
+- Test content at real sizes: full-size photos, long file names, four faces,
+  not a 40px mock. Look at the shots yourself; a layout that only breaks with
+  real content is the usual failure.
+
 ## Verify visually (required for any UI change)
 
-Run the matrix in [reference.md](reference.md): light and dark at 880, 1100,
-1440, 1920 wide, across empty, files, results, and settings. Dark must match
+Run `scripts/util/ui-shots.mjs` (usage in [reference.md](reference.md)): light
+and dark at 880, 1100, 1440, 1920 wide, with window-height viewports. For a new
+feature, write a scenario that mocks its bridge calls with realistic content and
+captures every state, including the pending one and each dialog. Open the
+screenshots and look at them before reporting done; it prints `OVERFLOW` for a
+dialog that does not fit, and any such line is a failure. Dark must match
 before/after except for intended layout changes. A green unit test is not
 verification of a visual change.
 
