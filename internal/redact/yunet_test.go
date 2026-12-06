@@ -10,8 +10,8 @@ import (
 
 // TestYuNetMatchesReference runs the network on a generated 160x128 input
 // and compares every head output with OpenCV's for the original ONNX model
-// (testdata/yunet_ref.f32: cls, obj, then bbox, each at strides 8, 16, 32,
-// in row-major cell order with the 4 box values per cell interleaved).
+// (testdata/yunet_ref.f32: cls, obj, bbox, then kps, each at strides 8, 16, 32,
+// in row-major cell order with the 4 box and 10 landmark values per cell interleaved).
 func TestYuNetMatchesReference(t *testing.T) {
 	net, err := loadYuNet()
 	if err != nil {
@@ -63,6 +63,9 @@ func TestYuNetMatchesReference(t *testing.T) {
 	for l := range 3 {
 		check("bbox", out.bbox[l], l)
 	}
+	for l := range 3 {
+		check("kps", out.kps[l], l)
+	}
 	if pos != len(ref) {
 		t.Fatalf("compared %d of %d reference values", pos, len(ref))
 	}
@@ -101,10 +104,10 @@ func TestDetectorInput(t *testing.T) {
 
 func TestNMS(t *testing.T) {
 	faces := []scored{
-		{0, 0, 10, 10, 0.8},
-		{1, 1, 10, 10, 0.95},
-		{50, 50, 10, 10, 0.75},
-		{55, 50, 10, 10, 0.7},
+		{x: 0, y: 0, w: 10, h: 10, score: 0.8},
+		{x: 1, y: 1, w: 10, h: 10, score: 0.95},
+		{x: 50, y: 50, w: 10, h: 10, score: 0.75},
+		{x: 55, y: 50, w: 10, h: 10, score: 0.7},
 	}
 	got := nms(faces, 0.3)
 	if len(got) != 2 || got[0].score != 0.95 || got[1].score != 0.75 {

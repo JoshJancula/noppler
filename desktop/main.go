@@ -79,6 +79,15 @@ func (dialogs) SavePhoto(ctx context.Context, lang, defaultPath, format string) 
 	})
 }
 
+func (dialogs) OpenPhoto(ctx context.Context, lang string) (string, error) {
+	return wr.OpenFileDialog(ctx, wr.OpenDialogOptions{
+		Title: i18n.T(lang, "dialog.redact.reference_title", nil),
+		Filters: []wr.FileFilter{
+			{DisplayName: i18n.T(lang, "dialog.filter.photos", nil), Pattern: "*.jpg;*.jpeg;*.png;*.webp;*.heic;*.heif;*.avif"},
+		},
+	})
+}
+
 type appCtx struct {
 	mu  sync.Mutex
 	ctx context.Context

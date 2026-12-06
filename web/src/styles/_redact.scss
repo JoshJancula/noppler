@@ -197,6 +197,13 @@
     }
   }
 
+  // Cloak: computed on save, so only the outline is drawn (and the faint
+  // blur through .is-blur when it is on).
+  &.is-cloak {
+    border-style: dashed;
+    background: none;
+  }
+
   // Hidden in the preview only: the outline stays so the box can be found.
   &.is-hidden {
     border-style: dashed;
@@ -392,6 +399,101 @@
   }
 }
 
+.re-levels {
+  display: grid;
+  gap: var(--n-space-1);
+}
+
+.re-level {
+  display: grid;
+  gap: var(--n-space-1);
+  padding: var(--n-space-2) var(--n-space-3);
+  border: var(--n-line) solid var(--n-border);
+  border-radius: var(--n-radius-md);
+  background: var(--n-field-bg);
+  color: var(--n-fg);
+  font: inherit;
+  font-size: var(--n-text-sm);
+  text-align: start;
+  cursor: pointer;
+
+  &.active {
+    border-color: var(--n-accent);
+    background: var(--n-selected);
+    color: var(--n-selected-text);
+  }
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+
+  &:disabled {
+    cursor: default;
+  }
+}
+
+.re-level-name {
+  font-weight: 600;
+}
+
+.re-level-time,
+.re-level-help {
+  font-size: var(--n-text-xs);
+  line-height: var(--n-leading-snug);
+}
+
+.re-faint {
+  padding: var(--n-space-2) var(--n-space-3);
+  box-shadow: none;
+}
+
+.re-cloak-note {
+  display: flex;
+  gap: var(--n-space-2);
+  margin: 0;
+  color: var(--n-muted);
+  font-size: var(--n-text-xs);
+  line-height: var(--n-leading-snug);
+
+  ion-icon {
+    flex: 0 0 auto;
+    margin-top: 0.15em;
+  }
+}
+
+.re-progress {
+  position: absolute;
+  inset-block-start: var(--n-space-3);
+  inset-inline: var(--n-space-3);
+  z-index: 2;
+  display: grid;
+  gap: var(--n-space-2);
+  justify-items: center;
+  width: min(24rem, calc(100% - 2 * var(--n-space-3)));
+  margin-inline: auto;
+  padding: var(--n-space-3) var(--n-space-4);
+  border: var(--n-line) solid var(--n-border);
+  border-radius: var(--n-radius-md);
+  background: var(--n-surface);
+  box-shadow: var(--n-shadow-card);
+
+  ion-progress-bar {
+    --background: color-mix(in srgb, var(--n-accent) 18%, transparent);
+    --progress-background: var(--n-accent);
+    width: 100%;
+    height: 0.45rem;
+    border-radius: 999px;
+    overflow: hidden;
+  }
+}
+
+.re-progress-text {
+  margin: 0;
+  color: var(--n-fg);
+  font-size: var(--n-text-md);
+  text-align: center;
+}
+
 .re-range {
   width: 100%;
   accent-color: var(--n-accent);
@@ -477,11 +579,22 @@
   text-align: center;
 }
 
+// The frame is exactly the photo's box (height capped through its width), so
+// percentage markers line up with the pixels.
+.rd-frame {
+  --rd-max-h: min(60vh, 40rem);
+
+  position: relative;
+  width: 100%;
+  max-width: calc(var(--rd-max-h) * var(--ar, 1));
+  margin-inline: auto;
+  aspect-ratio: var(--ar, 1);
+}
+
 .rd-preview {
   display: block;
   width: 100%;
-  height: auto;
-  max-height: min(60vh, 40rem);
+  height: 100%;
   object-fit: contain;
   border-radius: var(--n-radius-md);
   background: var(--n-redact-stage);
@@ -506,4 +619,467 @@
   font-size: var(--n-text-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+// Recognition check under each saved copy. It is the last thing in the card,
+// with its space reserved while it loads, so nothing above it moves.
+.rc {
+  display: grid;
+  align-content: start;
+  gap: var(--n-space-2);
+  min-block-size: 7rem;
+  padding-block-start: var(--n-space-3);
+  border-block-start: var(--n-line) solid var(--n-divider);
+}
+
+.rc-title {
+  margin: 0;
+  font-size: var(--n-text-md);
+  font-weight: var(--n-weight-semibold);
+}
+
+.rc-status,
+.rc-note {
+  margin: 0;
+  color: var(--n-muted);
+  font-size: var(--n-text-sm);
+  line-height: var(--n-leading-snug);
+}
+
+.rc-list {
+  display: grid;
+  gap: var(--n-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rc-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--n-space-3);
+  padding: var(--n-space-2);
+  border: var(--n-line) solid var(--n-border);
+  border-radius: var(--n-radius-md);
+  background: var(--n-surface);
+  font-size: var(--n-text-sm);
+
+  &[data-verdict="uncovered_match"] {
+    border-color: var(--n-danger);
+  }
+}
+
+.rc-body {
+  display: grid;
+  flex: 1 1 0;
+  gap: var(--n-space-1);
+  min-inline-size: 0;
+}
+
+.rc-head {
+  margin: 0;
+  font-weight: var(--n-weight-semibold);
+}
+
+.rc-line {
+  margin: 0;
+  line-height: var(--n-leading-snug);
+}
+
+// No longer matching is the good outcome: calm, not the warning amber.
+.rc-result {
+  padding: 0.1rem var(--n-space-2);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--n-cool) 14%, transparent);
+  color: var(--n-cool);
+  font-weight: var(--n-weight-semibold);
+
+  &.is-match {
+    background: color-mix(in srgb, var(--n-warn) 14%, transparent);
+    color: var(--n-warn-text);
+  }
+}
+
+.rc-row[data-verdict="uncovered_match"] .rc-result {
+  background: color-mix(in srgb, var(--n-danger) 14%, transparent);
+  color: var(--n-danger);
+}
+
+.rc-warn {
+  flex-basis: 100%;
+  color: var(--n-danger);
+  font-weight: var(--n-weight-semibold);
+}
+
+.rc-thumb {
+  display: block;
+  inline-size: 3rem;
+  block-size: 3rem;
+  object-fit: cover;
+  border-radius: var(--n-radius-sm);
+  background: var(--n-redact-stage);
+}
+
+.rc-ref {
+  flex-basis: 100%;
+  display: grid;
+  gap: var(--n-space-1);
+
+  ion-button {
+    justify-self: start;
+    margin: 0;
+  }
+}
+
+.rc-ref-status {
+  color: var(--n-muted);
+}
+
+.rc-ref-result {
+  display: grid;
+  gap: var(--n-space-1);
+
+  .rc-note {
+    font-size: var(--n-text-xs);
+  }
+}
+
+.rc-ref-title {
+  margin: 0;
+  font-weight: var(--n-weight-semibold);
+}
+
+.rc-ref-scores {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--n-space-1) var(--n-space-3);
+  margin: 0;
+
+  dt {
+    color: var(--n-muted);
+  }
+
+  dd {
+    margin: 0;
+  }
+}
+
+.rc-ref-verdict {
+  margin: 0;
+  line-height: var(--n-leading-snug);
+}
+
+.rc-ref-good {
+  color: var(--n-cool);
+  font-weight: var(--n-weight-semibold);
+}
+
+.rc-ref-bad {
+  color: var(--n-warn-text);
+  font-weight: var(--n-weight-semibold);
+}
+
+// Cloak preview: a run button in the cloak panel, and a modal viewer so the
+// before/after crops get the room they need without moving the editor.
+.re-preview-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--n-space-1) var(--n-space-2);
+
+  ion-button {
+    margin: 0;
+  }
+}
+
+.re-preview-time {
+  color: var(--n-muted);
+  font-size: var(--n-text-xs);
+}
+
+// One dialog, never taller than the window: the stage takes what the
+// chrome leaves, so nothing is cut off or scrolls.
+// A native modal dialog: the top layer centres it in the window and the
+// backdrop dims and hides the editor whatever it is nested in.
+.re-viewer {
+  --re-chrome: 17rem;
+
+  inline-size: fit-content;
+  max-inline-size: min(calc(100vw - 2 * var(--n-space-4)), 64rem);
+  max-block-size: calc(100dvh - 2 * var(--n-space-4));
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: var(--n-line) solid var(--n-border);
+  border-radius: var(--n-radius-lg);
+  background: var(--n-panel);
+  color: var(--n-fg);
+  box-shadow: var(--n-shadow-panel);
+
+  &[open] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  &::backdrop {
+    background: var(--n-viewer-backdrop);
+  }
+}
+
+.re-viewer-inner {
+  display: grid;
+  gap: var(--n-space-3);
+  min-block-size: 0;
+  padding: var(--n-space-4);
+}
+
+.re-viewer-head {
+  display: flex;
+  align-items: center;
+  gap: var(--n-space-2) var(--n-space-3);
+
+  ion-button {
+    margin: 0;
+  }
+}
+
+.re-viewer-title {
+  margin: 0;
+  font-size: var(--n-text-lg);
+}
+
+.re-viewer-face {
+  color: var(--n-muted);
+  font-size: var(--n-text-sm);
+}
+
+.re-viewer-step {
+  display: inline-flex;
+}
+
+.re-viewer-head .re-viewer-close {
+  margin-inline-start: auto;
+}
+
+// The stage is the crop's natural size (the size it is posted at), shrunk
+// to the width and to the height that is left in the window.
+.re-stage-fit {
+  position: relative;
+  inline-size: min(calc(var(--w) * 1px), 100%, calc((100dvh - var(--re-chrome)) * var(--w) / var(--h)));
+  aspect-ratio: var(--w) / var(--h);
+  min-inline-size: 14rem;
+  margin-inline: auto;
+  overflow: hidden;
+  border-radius: var(--n-radius-md);
+  background: var(--n-redact-stage);
+  touch-action: none;
+  user-select: none;
+}
+
+.re-viewer-img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: contain;
+}
+
+.re-wipe-line {
+  position: absolute;
+  inset-block: 0;
+  inline-size: 2px;
+  margin-inline-start: -1px;
+  background: var(--n-fg);
+  box-shadow: 0 0 0 1px var(--n-canvas);
+  pointer-events: none;
+}
+
+.re-wipe-handle {
+  position: absolute;
+  inset-block-start: 50%;
+  display: grid;
+  place-items: center;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  padding: 0;
+  border: var(--n-line) solid var(--n-border);
+  border-radius: 50%;
+  background: var(--n-surface);
+  color: var(--n-fg);
+  cursor: ew-resize;
+  transform: translate(-50%, -50%);
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+}
+
+.re-wipe-label {
+  position: absolute;
+  inset-block-start: var(--n-space-2);
+  padding: 0.1rem var(--n-space-2);
+  border-radius: 999px;
+  background: var(--n-surface);
+  color: var(--n-fg);
+  font-size: var(--n-text-xs);
+  font-weight: var(--n-weight-semibold);
+  pointer-events: none;
+
+  &.is-before {
+    inset-inline-start: var(--n-space-2);
+  }
+
+  &.is-after {
+    inset-inline-end: var(--n-space-2);
+  }
+}
+
+.re-viewer-busy {
+  position: absolute;
+  inset-inline: var(--n-space-2);
+  inset-block-end: var(--n-space-2);
+  display: grid;
+  justify-items: center;
+  gap: var(--n-space-1);
+  padding: var(--n-space-2);
+  border-radius: var(--n-radius-md);
+  background: var(--n-panel);
+  font-size: var(--n-text-sm);
+  text-align: center;
+}
+
+.re-viewer-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--n-space-2);
+
+  .re-viewer-modes {
+    flex: 0 0 auto;
+  }
+
+  .re-style-chip {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+}
+
+.re-viewer-caption {
+  min-block-size: 1.4em;
+  margin: 0;
+  color: var(--n-muted);
+  font-size: var(--n-text-sm);
+  text-align: center;
+}
+
+.re-viewer-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--n-space-2) var(--n-space-3);
+}
+
+.re-viewer-saved {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--n-space-1) var(--n-space-2);
+  margin: 0;
+  font-size: var(--n-text-sm);
+
+  span:last-child {
+    color: var(--n-muted);
+  }
+}
+
+.re-viewer-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--n-space-2);
+  margin-inline-start: auto;
+
+  ion-button {
+    margin: 0;
+  }
+}
+
+@media (max-width: 60rem) {
+  .re-viewer {
+    --re-chrome: 21rem;
+  }
+}
+
+// A computed cloak is drawn over the photo where its face is; a box that
+// still needs computing keeps its outline and says so.
+.re-cloaked {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+  user-select: none;
+}
+
+.re-mask-tag {
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline-start: 0;
+  max-inline-size: 100%;
+  margin-block-start: var(--n-space-1);
+  padding: 0.1rem var(--n-space-2);
+  border-radius: 999px;
+  background: var(--n-surface);
+  color: var(--n-warn-text);
+  font-size: var(--n-text-xs);
+  font-weight: var(--n-weight-semibold);
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.re-ask {
+  max-inline-size: min(calc(100vw - 2 * var(--n-space-4)), 32rem);
+}
+
+.re-ask-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--n-space-2);
+
+  ion-button {
+    margin: 0;
+  }
+}
+
+// Until the photo is decoded and its blurs are painted the stage keeps its
+// place but is not shown, so no half-drawn faces appear.
+.re-stage.is-pending {
+  visibility: hidden;
+}
+
+// The recognition check dialog: one column that fits the window, with the
+// body scrolling between a fixed header and footer.
+.re-checkdlg {
+  inline-size: min(calc(100vw - 2 * var(--n-space-4)), 44rem);
+
+  .re-viewer-inner {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    max-block-size: calc(100dvh - 2 * var(--n-space-4));
+  }
+}
+
+.re-checkdlg-body {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow: auto;
+}
+
+.re-viewer-busy.is-inline {
+  position: static;
+  margin-block-end: var(--n-space-3);
+}
+
+.re-check-stale {
+  align-self: center;
 }

@@ -187,6 +187,7 @@ type photoDialogs struct{ files []string }
 func (d photoDialogs) OpenScrubFiles(context.Context, string) ([]string, error) { return d.files, nil }
 func (photoDialogs) SaveMedia(context.Context, string, string) (string, error)  { return "", nil }
 func (photoDialogs) SaveLogs(context.Context, string, string) (string, error)   { return "", nil }
+func (photoDialogs) OpenPhoto(context.Context, string) (string, error)          { return "", nil }
 func (photoDialogs) SavePhoto(_ context.Context, _, def, _ string) (string, error) {
 	return strings.Replace(def, "_redacted", "_desktop", 1), nil
 }
@@ -241,10 +242,80 @@ func TestRedactStylesAndWarnings(t *testing.T) {
 	if err != nil || !strings.Contains(stderr, "below full opacity") {
 		t.Fatalf("see-through box: %v %q", err, stderr)
 	}
-	if _, _, err := runCLI(t, "redact", "--no-detect", "--box", "10,10,40,40", "--style", "cloak", in); err == nil {
+	if _, _, err := runCLI(t, "redact", "--no-detect", "--box", "10,10,40,40", "--style", "mosaic", in); err == nil {
 		t.Fatal("an unknown style must be refused")
+	}
+	if _, _, err := runCLI(t, "redact", "--no-detect", "--box", "10,10,40,40", "--level", "strong", in); err == nil || !strings.Contains(err.Error(), "only to --style cloak") {
+		t.Fatalf("--level on a box style: %v", err)
+	}
+	if _, _, err := runCLI(t, "redact", "--no-detect", "--box", "10,10,40,40", "--style", "cloak", "--level", "extreme", in); err == nil {
+		t.Fatal("an unknown cloak level must be refused")
 	}
 	if _, _, err := runCLI(t, "redact", "--no-detect", "--box", "10,10,40,40", "--opacity", "0", in); err == nil {
 		t.Fatal("zero opacity must be refused")
+	}
+}
+
+func TestRedactCloakNoFace(t *testing.T) {
+	dir := t.TempDir()
+	in := filepath.Join(dir, "a.png")
+	writeTestPhoto(t, in, 60, 60)
+	_, _, err := runCLI(t, "redact", "--no-detect", "--box", "10,10,40,40", "--style", "cloak", in)
+	if err == nil || !strings.Contains(err.Error(), "box 1: no face was found for the cloak") {
+		t.Fatalf("cloak without a face: %v", err)
+	}
+	if matches, _ := filepath.Glob(filepath.Join(dir, "*_redacted*")); len(matches) != 0 {
+		t.Fatalf("a failed cloak wrote %v", matches)
+	}
+}
+
+func TestRedactCloakProgressAndCheck(t *testing.T) {
+	dir := t.TempDir()
+	in := filepath.Join(dir, "a.png")
+	writeTestPhoto(t, in, 80, 60)
+	realSave, realCheck := saveRedaction, checkSaved
+	t.Cleanup(func() { saveRedaction, checkSaved = realSave, realCheck })
+	var got []redact.Mask
+	saveRedaction = func(s *redact.Snapshot, ctx context.Context, dest string, masks []redact.Mask, progress func(redact.CloakProgress)) (string, error) {
+		got = masks
+		rects := make([]redact.Rect, len(masks))
+		for i, m := range masks {
+			rects[i] = m.Rect
+			for step := 0; step <= 20; step++ {
+				progress(redact.CloakProgress{Face: i + 1, Faces: len(masks), Step: step, Steps: 20})
+			}
+		}
+		return realSave(s, ctx, dest, redact.Boxes(rects...), nil)
+	}
+	checkSaved = func(*redact.Snapshot, image.Image) ([]redact.Face, []redact.FaceEffect, error) {
+		return []redact.Face{{X: 10, Y: 10, Width: 20, Height: 20}, {X: 60, Y: 40, Width: 10, Height: 10}},
+			[]redact.FaceEffect{{Found: true, Similarity: 0.031}, {Found: true, Similarity: 0.58, Match: true}}, nil
+	}
+	stdout, stderr, err := runCLI(t, "redact", "--no-detect", "--box", "5,5,30,30", "--box", "40,5,30,30",
+		"--style", "cloak", "--level", "strong", "--faint-blur", in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Style != redact.StyleCloak || got[0].Level != redact.CloakStrong || !got[1].FaintBlur {
+		t.Fatalf("masks: %+v", got)
+	}
+	if strings.TrimSpace(stdout) == "" {
+		t.Fatal("no output path on stdout")
+	}
+	if n := strings.Count(stderr, "] cloak: face"); n < 4 || n > 24 {
+		t.Fatalf("%d progress lines:\n%s", n, stderr)
+	}
+	for _, want := range []string{
+		"[  0%] cloak: face 1 of 2", "[100%] cloak: face 2 of 2",
+		"face 1 at 10,10,20,20: 3% match, not recognised as the same person",
+		"face 2 at 60,40,10,10 (not covered by a box): 58% match, still recognised as the same person",
+		"36.4%",
+	} {
+		if !strings.Contains(stderr, want) {
+			t.Errorf("stderr lacks %q:\n%s", want, stderr)
+		}
+	}
+	if _, stderr, err = runCLI(t, "redact", "--no-detect", "--box", "5,5,30,30", "--style", "cloak", "--no-check", in); err != nil || strings.Contains(stderr, "Recognition check") {
+		t.Fatalf("--no-check: %v\n%s", err, stderr)
 	}
 }

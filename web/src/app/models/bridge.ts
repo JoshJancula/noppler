@@ -3,6 +3,9 @@ export interface ProgressEvent {
   Stage: string;
   Percent: number;
   Message: string;
+  /** Position in a list of like work (face 2 of 3 while cloaking), from 1; 0 when unused. */
+  Item: number;
+  Items: number;
 }
 
 export interface HistoryEntry {
@@ -236,7 +239,8 @@ export interface MediaPreview {
   Video: boolean;
 }
 
-export type RedactStyle = "box" | "blur";
+export type RedactStyle = "box" | "blur" | "cloak";
+export type RedactLevelId = "light" | "standard" | "strong";
 
 /** A box in upright, full-resolution photo pixels (right and bottom edges exclusive) and how it hides the face. */
 export interface RedactBox {
@@ -249,6 +253,18 @@ export interface RedactBox {
   Opacity: number;
   /** Blur strength: sigma as a fraction of the box width. */
   Blur: number;
+  /** Cloak boxes only: how hard the cloak works. "" for other styles. */
+  Level: RedactLevelId | "";
+  /** Cloak boxes only: soften the face under the cloak first. */
+  FaintBlur: boolean;
+  /** Cloak boxes only: another pattern of the same strength; 0 is the default. */
+  Variant: number;
+}
+
+/** A cloak level on offer, with a rough time per face. */
+export interface RedactLevel {
+  ID: RedactLevelId;
+  EstimateSeconds: number;
 }
 
 export type RedactDetection = "suggestions" | "none" | "unavailable";
@@ -272,15 +288,114 @@ export interface Redaction {
   /** Below these the UI warns that recognition could likely still match the face (measured, not enforced). */
   BlurWarnBelow: number;
   OpacityWarnBelow: number;
+  /** Cloak levels on offer, in display order. */
+  Levels: RedactLevel[];
+  /** Faint-blur sigma as a fraction of the box width, for the live preview. */
+  FaintBlur: number;
+  /** A copy saved with a cloak is shrunk to this long side, in pixels (smaller photos keep their size). */
+  SharingEdge: number;
+}
+
+/** One cloak box as it will be saved: the face region of the sharing copy, before and after. */
+export interface CloakPreview {
+  /** True when Cancel stopped the preview; the rest is empty. */
+  Cancelled: boolean;
+  /** Base64 JPEGs of the same region, at the size they will be posted. */
+  Before: string;
+  After: string;
+  /** Base64 JPEG: the absolute difference, magnified ChangeGain times; black where unchanged. */
+  Change: string;
+  ChangeGain: number;
+  /** The region in the original photo's pixels. */
+  X: number;
+  Y: number;
+  Width: number;
+  Height: number;
+}
+
+/** One box of CloakBoxes: its preview, or why it has none. */
+export interface CloakBoxResult {
+  Preview: CloakPreview;
+  /** "" when Preview is set, else "noface", "small" or "other". */
+  Reason: "" | "noface" | "small" | "other";
+  /** The user-facing message of a failed box. */
+  Error: string;
+}
+
+/** The answer of CloakBoxes: one result per box, in order. */
+export interface CloakBoxes {
+  /** True when Cancel stopped the work; Results is empty. */
+  Cancelled: boolean;
+  Results: CloakBoxResult[];
 }
 
 /** A saved redacted copy. Path is "" when the save dialog was cancelled. */
 export interface RedactSaved {
   Path: string;
+  /** True when Cancel stopped the save: nothing was written and the photo stays open. */
+  Cancelled: boolean;
   /** Base64 JPEG decoded from the file as written; may be empty if it could not be read back. */
   Preview: string;
   PreviewWidth: number;
   PreviewHeight: number;
+}
+
+/** One face of the original photo and how a simulated upload of the saved copy scored it. */
+export interface FaceCheck {
+  /** Base64 JPEG of this face in the original (about 64 px); "" when it could not be made. */
+  Thumbnail: string;
+  /** The face in upright, full-resolution photo pixels. */
+  X: number;
+  Y: number;
+  Width: number;
+  Height: number;
+  /** The face detector found this face in the uploaded copy. */
+  Found: boolean;
+  /** Cosine similarity of the recognition model; 0 when not found. */
+  Similarity: number;
+  /** Found, and similarity at or above the threshold. */
+  Match: boolean;
+  /** A redaction box was over this face. The fields below describe it and are empty when false. */
+  Covered: boolean;
+  Style: RedactStyle | "";
+  Opacity: number;
+  Blur: number;
+  Level: RedactLevelId | "";
+  FaintBlur: boolean;
+}
+
+/** The recognition check of one saved copy. */
+export interface RedactCheck {
+  /** True when Cancel stopped a check made before saving; nothing else is set. */
+  Cancelled: boolean;
+  /** The frame the face boxes are measured in. */
+  PhotoWidth: number;
+  PhotoHeight: number;
+  Faces: FaceCheck[];
+  /** Model names, so the UI does not hardcode them. */
+  Detector: string;
+  Recognizer: string;
+  /** Similarity at or above which the recognition model takes two faces as one person. */
+  Threshold: number;
+}
+
+/** One comparison of a face against another photo of the same person. */
+export interface RefScore {
+  Found: boolean;
+  Similarity: number;
+  Match: boolean;
+}
+
+/** A face compared with another photo of the person, chosen in a native dialog. */
+export interface RefCheck {
+  /** The dialog was dismissed; nothing else is set. */
+  Cancelled: boolean;
+  /** A face was found in the other photo. */
+  RefFound: boolean;
+  /** The original against the other photo. */
+  Before: RefScore;
+  /** The saved copy against the other photo. */
+  After: RefScore;
 }
 
 export interface Bridge {
@@ -311,6 +426,20 @@ export interface Bridge {
   OpenRedaction: (index: number) => Promise<Redaction>;
   ExportRedaction: (sessionID: string, masks: RedactBox[]) => Promise<RedactSaved>;
   CloseRedaction: (sessionID: string) => Promise<void>;
+  /** Computes every cloak box given (three at a time), caching them so a save is instant. */
+  CloakBoxes: (sessionID: string, boxes: RedactBox[]) => Promise<CloakBoxes>;
+  /** Computes one cloak box as a save would and returns its face region before and after. Takes as long as saving that face. */
+  PreviewCloak: (sessionID: string, box: RedactBox) => Promise<CloakPreview>;
+  /** Per box: whether a face was found that a cloak can work on. */
+  CheckCloak: (sessionID: string, boxes: RedactBox[]) => Promise<boolean[]>;
+  /** Scores each face of the original against a copy this session saved (path from ExportRedaction). Takes seconds. */
+  /** Opens a native photo dialog and compares one face (index in the last check) of a saved copy with it. */
+  CompareRedactionReference: (savedPath: string, faceIndex: number) => Promise<RefCheck>;
+  /** The recognition check of what a save would write now, from the open photo and the boxes. Cloaks left over are computed first. */
+  CheckRedaction: (sessionID: string, boxes: RedactBox[]) => Promise<RedactCheck>;
+  /** Compares one face (index in the last CheckRedaction) with another photo of the person, picked in a native dialog. */
+  CompareRedaction: (sessionID: string, boxes: RedactBox[], faceIndex: number) => Promise<RefCheck>;
+  CheckRedactionSaved: (path: string) => Promise<RedactCheck>;
 }
 
 export interface LogPolicy {

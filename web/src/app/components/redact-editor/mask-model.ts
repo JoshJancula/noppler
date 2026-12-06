@@ -66,7 +66,10 @@ function sameBox(a: RedactBox, b: RedactBox): boolean {
     a.Height === b.Height &&
     a.Style === b.Style &&
     a.Opacity === b.Opacity &&
-    a.Blur === b.Blur
+    a.Blur === b.Blur &&
+    a.Level === b.Level &&
+    a.FaintBlur === b.FaintBlur &&
+    a.Variant === b.Variant
   );
 }
 

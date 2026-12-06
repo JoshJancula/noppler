@@ -29,6 +29,10 @@ type Progress struct {
 	Stage   string
 	Percent int
 	Message string
+	// Item and Items place a stage inside a list of like work, such as face
+	// 2 of 3 while cloaking; Item counts from 1. Both are 0 when unused.
+	Item  int
+	Items int
 }
 
 // Media is the ffmpeg seam used by Process (real client or test fake).

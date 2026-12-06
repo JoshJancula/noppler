@@ -21,6 +21,7 @@ import {
   ProgressEvent as PipelineProgress,
   Redaction,
   RedactSaved,
+  RefCheck,
   RedactStyle,
   RunRequest,
   RunResult,
@@ -28,6 +29,8 @@ import {
   ScrubResult,
 } from "../../models/bridge";
 import { AudioChartsComponent } from "../../components/audio-charts/audio-charts.component";
+import { CheckState } from "../../components/redact-check/check-model";
+import { RedactCheckComponent } from "../../components/redact-check/redact-check.component";
 import { RedactEditorComponent } from "../../components/redact-editor/redact-editor.component";
 import { mediaKind } from "../../components/audio-charts/chart-math";
 import { ApiService } from "../../services/api.service";
@@ -124,6 +127,7 @@ function roundDistance(m: number): number {
     IonToggle,
     NgTemplateOutlet,
     PluralPipe,
+    RedactCheckComponent,
     RedactEditorComponent,
     TranslatePipe,
   ],
@@ -160,6 +164,7 @@ export class ProcessPage implements OnInit, OnDestroy {
   readonly redact = signal(false);
   /** The style suggested and new boxes start with in the editor. */
   readonly redactStyle = signal<RedactStyle>("box");
+  readonly redactStyles: readonly RedactStyle[] = ["box", "blur", "cloak"];
   /** The photo open in the redaction editor. */
   readonly redaction = signal<Redaction | null>(null);
   readonly redactOpening = signal(false);
@@ -171,6 +176,8 @@ export class ProcessPage implements OnInit, OnDestroy {
   readonly redactResults = signal<readonly RedactResult[]>([]);
   /** Each result card's view, by index; redacted when unset. */
   readonly resultViews = signal<ReadonlyMap<number, ResultView>>(new Map());
+  /** Each saved copy's recognition check, by result index. */
+  readonly redactChecks = signal<ReadonlyMap<number, CheckState>>(new Map());
   readonly resultViewOptions: readonly ResultView[] = ["redacted", "original", "side"];
   readonly redactSummary = computed(() => {
     const rs = this.redactResults();
@@ -373,6 +380,10 @@ export class ProcessPage implements OnInit, OnDestroy {
     const on = window.runtime?.EventsOn;
     if (on) {
       this.unsub = on<PipelineProgress>("noppler:progress", (p) => {
+        // The redaction editor shows its own cloak progress.
+        if (p.Stage === "cloak") {
+          return;
+        }
         const raw = Math.max(0, Math.min(100, Number(p.Percent) || 0));
         // Keep the meter non-decreasing within a busy run so remapped phases
         // never flash the bar backwards if a late child event slips through.
@@ -464,6 +475,7 @@ export class ProcessPage implements OnInit, OnDestroy {
     this.redactPos.set(0);
     if (this.redactSummary().saved > 0) {
       this.view.set("redacted");
+      void this.runRedactChecks();
       afterNextRender(() => this.host.nativeElement.scrollIntoView?.({ block: "start" }), {
         injector: this.injector,
       });
@@ -476,6 +488,45 @@ export class ProcessPage implements OnInit, OnDestroy {
         { injector: this.injector },
       );
     }
+  }
+
+  /** Checks each saved copy in turn, one at a time: the check is heavy and its results arrive without moving anything. */
+  private async runRedactChecks(): Promise<void> {
+    const results = this.redactResults();
+    this.redactChecks.set(new Map());
+    const setState = (i: number, state: CheckState) => this.redactChecks.update((m) => new Map(m).set(i, state));
+    for (const [i, r] of results.entries()) {
+      if (!r.saved?.Path) continue;
+      setState(i, { status: "loading" });
+    }
+    for (const [i, r] of results.entries()) {
+      if (!r.saved?.Path) continue;
+      try {
+        const check = await this.api.backend.CheckRedactionSaved(r.saved.Path);
+        if (this.redactResults() !== results) return;
+        setState(i, { status: "ready", check });
+      } catch (e) {
+        if (this.redactResults() !== results) return;
+        setState(i, { status: "failed" });
+        await this.feedback.error(e, { operation: "CheckRedactionSaved", tab: "process" });
+      }
+    }
+  }
+
+  private readonly comparers = new Map<string, (faceIndex: number) => Promise<RefCheck>>();
+
+  /** A stable compare function per saved copy, so the check component's input does not change on every render. */
+  comparerFor(path: string): (faceIndex: number) => Promise<RefCheck> {
+    let fn = this.comparers.get(path);
+    if (!fn) {
+      fn = (faceIndex) => this.api.backend.CompareRedactionReference(path, faceIndex);
+      this.comparers.set(path, fn);
+    }
+    return fn;
+  }
+
+  resultCheck(index: number): CheckState | undefined {
+    return this.redactChecks().get(index);
   }
 
   /** The editor's Save, shown in the page header beside the title. */
