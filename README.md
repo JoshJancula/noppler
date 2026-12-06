@@ -5,8 +5,8 @@
   </picture>
 </h1>
 
-Noppler strips the location clues out of your videos, audio and photos. It
-does three things:
+Noppler removes the clues in your videos, audio and photos that can reveal
+where you were and who you are. It does three things:
 
 **Breaks up Doppler patterns.** Planes, propellers and engines in the
 background leave Doppler patterns that can pin a recording to a time and place.
