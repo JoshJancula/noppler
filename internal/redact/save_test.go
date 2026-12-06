@@ -18,7 +18,7 @@ func TestOutputNames(t *testing.T) {
 	pngSnap := decode(t, encodePNG(t, letterImage(2)))
 	heic := &Snapshot{img: jpg.img, source: scrub.FormatHEIF}
 	defaults := []struct {
-		s          *Snapshot
+		s         *Snapshot
 		src, want string
 	}{
 		{jpg, "/p/IMG_1.JPEG", "/p/IMG_1_redacted.JPEG"},

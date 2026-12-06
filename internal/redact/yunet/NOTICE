@@ -6,8 +6,8 @@ under the MIT License (see LICENSE in this directory). The training code is
 https://github.com/ShiqiYu/libfacedetection.train (BSD 3-Clause).
 
 Changes made to the original work: the convolution weights and biases were
-extracted in graph order as little-endian float32. The facial landmark head
-was left out. No weights were retrained or altered.
+extracted in graph order as little-endian float32. No weights were retrained
+or altered.
 
 YuNet was trained on the WIDER FACE dataset
 (http://shuoyang1213.me/WIDERFACE/). No dataset images are included.

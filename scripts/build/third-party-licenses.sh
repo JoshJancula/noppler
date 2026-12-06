@@ -50,6 +50,12 @@ modules() {
   cat internal/redact/yunet/NOTICE
   echo
   cat internal/redact/yunet/LICENSE
+  section "SFace face recognition weights (internal/redact/sface)"
+  cat internal/redact/sface/NOTICE
+  echo
+  cat internal/redact/sface/LICENSE
+  section "MobileFaceNet face recognition weights, used by the cloak (internal/redact/mbf)"
+  cat internal/redact/mbf/NOTICE
   section "Web UI npm packages"
   cat "$npm_licenses"
 } >"$out"

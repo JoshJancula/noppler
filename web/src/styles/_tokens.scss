@@ -153,6 +153,7 @@
   --n-redact-edge: color-mix(in srgb, #fff 75%, transparent);
   --n-redact-stage: var(--n-surface-sunken);
   --n-redact-solid: #000;
+  --n-viewer-backdrop: color-mix(in srgb, #000 82%, transparent);
 
   --n-fg: var(--n-ink-900);
   --n-muted: var(--n-ink-500);
@@ -250,6 +251,7 @@
   --n-redact-edge: color-mix(in srgb, #fff 75%, transparent);
   --n-redact-stage: var(--n-surface-sunken);
   --n-redact-solid: #000;
+  --n-viewer-backdrop: color-mix(in srgb, #000 85%, transparent);
 
   --n-fg: #f1f0ea;
   --n-muted: var(--n-ink-400);

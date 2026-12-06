@@ -2,7 +2,7 @@ import { TestBed } from "@angular/core/testing";
 import { provideIonicAngular } from "@ionic/angular";
 import { provideTranslateService } from "@ngx-translate/core";
 import { describe, expect, it, vi } from "vitest";
-import { FileItem, RedactSaved, Redaction } from "../../../models/bridge";
+import { FileItem, RedactCheck, RedactSaved, Redaction } from "../../../models/bridge";
 import { ApiService } from "../../../services/api.service";
 import { FeedbackService } from "../../../services/feedback.service";
 import { ProcessPage, isRedactablePath } from "../process.page";
@@ -21,10 +21,26 @@ function photo(i: number): Redaction {
     OutputFormat: "png",
     BlurWarnBelow: 0.16,
     OpacityWarnBelow: 1,
+    Levels: [{ ID: "standard", EstimateSeconds: 20 }],
+    FaintBlur: 0.00625,
+    SharingEdge: 1080,
   };
 }
 
-const saved = (Path: string): RedactSaved => ({ Path, Preview: "AAAA", PreviewWidth: 40, PreviewHeight: 30 });
+const saved = (Path: string): RedactSaved => ({ Path, Cancelled: false, Preview: "AAAA", PreviewWidth: 40, PreviewHeight: 30 });
+
+const checkResult = (): RedactCheck => ({
+  Cancelled: false,
+  PhotoWidth: 40,
+  PhotoHeight: 30,
+  Faces: [
+    { X: 4, Y: 3, Width: 12, Height: 9, Thumbnail: "VEhVTUIx", Found: true, Similarity: 0.12, Match: false, Covered: true, Style: "box", Opacity: 1, Blur: 0.1, Level: "", FaintBlur: false },
+    { X: 24, Y: 12, Width: 8, Height: 6, Thumbnail: "", Found: true, Similarity: 0.8, Match: true, Covered: false, Style: "", Opacity: 0, Blur: 0, Level: "", FaintBlur: false },
+  ],
+  Detector: "YuNet",
+  Recognizer: "SFace",
+  Threshold: 0.364,
+});
 
 async function setup(files: string[]) {
   const picked: FileItem[] = files.map((Input) => ({ Input, Output: "" }));
@@ -35,6 +51,7 @@ async function setup(files: string[]) {
     CloseRedaction: vi.fn().mockResolvedValue(undefined),
     RevealPath: vi.fn().mockResolvedValue(undefined),
     ExportRedaction: vi.fn().mockResolvedValue(saved("/a/one_redacted.jpg")),
+    CheckRedactionSaved: vi.fn(async () => checkResult()),
   };
   const feedback = { error: vi.fn().mockResolvedValue(undefined), confirm: vi.fn().mockResolvedValue(true), success: vi.fn() };
   TestBed.configureTestingModule({
@@ -189,6 +206,75 @@ describe("ProcessPage redaction", () => {
     await vi.waitFor(() => expect(t.el.querySelector("app-redact-editor")).toBeNull());
     expect(t.backend.OpenRedaction).toHaveBeenCalledTimes(1);
     expect(t.page.redactQueue()).toEqual([]);
+    t.el.remove();
+  });
+
+  it("offers Cloak as the starting style and the editor starts boxes at Standard", async () => {
+    const t = await setup(["/a/one.jpg"]);
+    t.backend.OpenRedaction.mockImplementation(async (i: number) => ({
+      ...photo(i),
+      Masks: [{ X: 1, Y: 2, Width: 10, Height: 12, Style: "box", Opacity: 1, Blur: 0.16, Level: "", FaintBlur: false, Variant: 0 }],
+    }));
+    t.option("redact").click();
+    await t.settle();
+    const styles = [...t.el.querySelectorAll<HTMLElement>("#redact-style-label + .proc-mode-grid .mode-option")];
+    expect(styles.map((b) => b.textContent!.includes("redact.style.cloak"))).toEqual([false, false, true]);
+    expect(t.page.redactStyle()).toBe("box");
+    styles[2].click();
+    await t.settle();
+    expect(t.page.redactStyle()).toBe("cloak");
+    await t.page.run();
+    await t.settle();
+    expect(t.el.querySelector(".re-mask")!.classList).toContain("is-cloak");
+    expect(t.el.querySelector(".re-level.active")!.textContent).toContain("redact.level.standard");
+    t.el.remove();
+  });
+
+  it("checks each saved copy after the results open and shows a thumbnail per face, with no boxes on the previews", async () => {
+    const t = await setup(["/a/one.jpg"]);
+    let release!: (c: RedactCheck) => void;
+    t.backend.CheckRedactionSaved.mockImplementation(() => new Promise<RedactCheck>((r) => (release = r)));
+    t.option("redact").click();
+    await t.settle();
+    await t.page.run();
+    await t.settle();
+    await t.page.nextRedaction(saved("/a/one_redacted.jpg"));
+    await vi.waitFor(() => expect(t.page.view()).toBe("redacted"));
+    t.fixture.detectChanges();
+
+    // Loading holds its place and draws no markers or thumbnails yet.
+    expect(t.el.querySelector(".rc")!.getAttribute("aria-busy")).toBe("true");
+    expect(t.el.querySelector(".rc-thumb")).toBeNull();
+    expect(t.backend.CheckRedactionSaved).toHaveBeenCalledWith("/a/one_redacted.jpg");
+
+    release(checkResult());
+    await vi.waitFor(() => expect(t.el.querySelectorAll(".rc-row")).toHaveLength(2));
+    t.fixture.detectChanges();
+    // No boxes are drawn on any view of the result; each face row has its own thumbnail.
+    expect(t.el.querySelectorAll(".rc-thumb")).toHaveLength(1);
+    for (const view of [1, 2]) {
+      t.el.querySelectorAll<HTMLElement>(".rd-views button")[view].click();
+      t.fixture.detectChanges();
+      expect(t.el.querySelector(".rd-frame")!.querySelector(".rc-marker, app-redact-markers")).toBeNull();
+      expect(t.el.querySelector(".rd-frame")!.children).toHaveLength(1);
+    }
+    expect(t.el.querySelector('.rc-row[data-verdict="uncovered_match"]')).not.toBeNull();
+    t.el.remove();
+  });
+
+  it("reports a failed check in the error modal and leaves the saved copy shown", async () => {
+    const t = await setup(["/a/one.jpg"]);
+    t.backend.CheckRedactionSaved.mockRejectedValue(new Error("models missing"));
+    t.option("redact").click();
+    await t.settle();
+    await t.page.run();
+    await t.settle();
+    await t.page.nextRedaction(saved("/a/one_redacted.jpg"));
+    await vi.waitFor(() => expect(t.feedback.error).toHaveBeenCalledTimes(1));
+    t.fixture.detectChanges();
+    expect(t.feedback.error.mock.calls[0][1]).toMatchObject({ operation: "CheckRedactionSaved" });
+    expect(t.el.querySelector(".rc-status")).not.toBeNull();
+    expect(t.el.querySelector(".rd-preview")).not.toBeNull();
     t.el.remove();
   });
 });

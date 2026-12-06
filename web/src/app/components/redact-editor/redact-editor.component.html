@@ -1,6 +1,6 @@
 <header class="re-head">
   <div class="re-lead">
-    <ion-button type="button" fill="clear" color="medium" class="re-back" [disabled]="saving()" (click)="leave()">
+    <ion-button type="button" fill="clear" color="medium" class="re-back" [disabled]="locked()" (click)="leave()">
       <ion-icon slot="start" name="arrow-back-outline" aria-hidden="true"></ion-icon>
       {{ "redact.back" | translate }}
     </ion-button>
@@ -16,7 +16,7 @@
       type="button"
       fill="clear"
       color="medium"
-      [disabled]="!canUndo() || saving()"
+      [disabled]="!canUndo() || locked()"
       [attr.aria-label]="'redact.undo' | translate"
       [attr.title]="'redact.undo' | translate"
       (click)="undo()"
@@ -27,7 +27,7 @@
       type="button"
       fill="clear"
       color="medium"
-      [disabled]="!canRedo() || saving()"
+      [disabled]="!canRedo() || locked()"
       [attr.aria-label]="'redact.redo' | translate"
       [attr.title]="'redact.redo' | translate"
       (click)="redo()"
@@ -62,7 +62,7 @@
       <ion-icon slot="icon-only" name="add-circle-outline" aria-hidden="true"></ion-icon>
     </ion-button>
     @if (multiple()) {
-      <ion-button type="button" fill="clear" color="medium" class="re-skip" [disabled]="saving()" (click)="skip()">
+      <ion-button type="button" fill="clear" color="medium" class="re-skip" [disabled]="locked()" (click)="skip()">
         <ion-icon slot="start" name="play-skip-forward-outline" aria-hidden="true"></ion-icon>
         {{ "redact.skip" | translate }}
       </ion-button>
@@ -86,13 +86,46 @@
   </p>
 </div>
 
+@if (cancelledNote()) {
+  <p class="re-note" role="status">
+    <ion-icon name="information-circle-outline" aria-hidden="true"></ion-icon>
+    <span>{{ "redact.cancelled_note" | translate }}</span>
+  </p>
+}
+
 <div class="re-body">
   <div class="re-view-wrap">
+  @if (locked() && hasCloak() && !viewerOpen() && !checkOpen()) {
+    <div class="re-progress" role="status" aria-live="polite">
+      @let p = cloakProgress();
+      @let label = p ? ("redact.cloak_progress" | translate: { item: p.item, items: p.items, percent: p.percent }) : ("redact.cloak_waiting" | translate);
+      <ion-progress-bar
+        [type]="p ? 'determinate' : 'indeterminate'"
+        [value]="(p?.percent ?? 0) / 100"
+        [attr.aria-valuenow]="p?.percent"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        [attr.aria-label]="label"
+      ></ion-progress-bar>
+      <p class="re-progress-text">{{ label }}</p>
+      <ion-button type="button" fill="clear" color="danger" class="sc-progress-cancel" (click)="cancelSave()">
+        <ion-icon slot="start" name="close-outline" aria-hidden="true"></ion-icon>
+        {{ "process.cancel" | translate }}
+      </ion-button>
+    </div>
+  }
+  @if (blurPending()) {
+    <div class="re-progress" role="status" aria-live="polite">
+      <ion-progress-bar type="indeterminate" [attr.aria-label]="'redact.blurring' | plural: blurCount()"></ion-progress-bar>
+      <p class="re-progress-text">{{ "redact.blurring" | plural: blurCount() }}</p>
+    </div>
+  }
   <div class="re-viewport">
     <div
       #stage
       class="re-stage"
-      [class.is-locked]="saving()"
+      [class.is-locked]="locked()"
+      [class.is-pending]="blurPending()"
       [style.--re-aspect]="aspect()"
       [style.--re-zoom]="zoom()"
       (pointerdown)="startDraw($event)"
@@ -100,13 +133,36 @@
       (pointerup)="endPointer()"
       (pointercancel)="endPointer()"
     >
-      <img class="re-photo" [src]="previewSrc()" alt="" draggable="false" />
+      <img
+        class="re-photo"
+        [src]="previewSrc()"
+        alt=""
+        draggable="false"
+        (load)="photoReady($any($event.target))"
+        (error)="blurPending.set(false)"
+      />
       @for (s of shown(); track s.mask.id) {
+        @if (s.overlay; as o) {
+          @if (!s.hidden) {
+            <img
+              class="re-cloaked"
+              [src]="o.src"
+              [style.left.%]="o.left"
+              [style.top.%]="o.top"
+              [style.width.%]="o.width"
+              [style.height.%]="o.height"
+              alt=""
+              draggable="false"
+            />
+          }
+        }
         <div
           class="re-mask"
           [class.is-selected]="s.selected"
           [class.is-blur]="s.blur"
+          [class.is-cloak]="s.cloak"
           [class.is-hidden]="s.hidden"
+          [class.is-todo]="s.cloakState === 'todo' && s.check === 'ok'"
           [style.--re-opacity]="s.mask.box.Opacity"
           [style.--re-blur]="s.blurCqw"
           [style.left.%]="s.rect.left"
@@ -115,6 +171,9 @@
           [style.height.%]="s.rect.height"
           (pointerdown)="startMove($event, s.mask)"
         >
+          @if (s.cloakState === "todo" && s.check === "ok" && !s.hidden) {
+            <span class="re-mask-tag">{{ "redact.cloak_not_yet" | translate }}</span>
+          }
           @if (s.selected) {
             @for (c of corners; track c) {
               <span class="re-handle" [attr.data-corner]="c" (pointerdown)="startResize($event, s.mask, c)"></span>
@@ -143,10 +202,31 @@
 
   <aside class="re-list">
     <div class="re-list-actions">
-      <ion-button type="button" fill="outline" class="re-add" [disabled]="saving()" (click)="addMask()">
+      <ion-button type="button" fill="outline" class="re-add" [disabled]="locked()" (click)="addMask()">
         <ion-icon slot="start" name="add-outline" aria-hidden="true"></ion-icon>
         {{ "redact.add" | translate }}
       </ion-button>
+      @if (masks().length) {
+        <ion-button type="button" fill="outline" class="re-check" [disabled]="!canCheck()" (click)="openCheck()">
+          <ion-icon slot="start" name="shield-checkmark-outline" aria-hidden="true"></ion-icon>
+          {{ "redact.check.action" | translate }}
+        </ion-button>
+        @if (checkStale()) {
+          <span class="sc-pill sc-pill-warn re-check-stale">{{ "redact.check.stale" | translate }}</span>
+        }
+      }
+      @if (hasCloak()) {
+        <ion-button
+          type="button"
+          fill="outline"
+          class="re-cloak-all"
+          [disabled]="locked() || !cloakTodo().length"
+          (click)="cloakAll()"
+        >
+          <ion-icon slot="start" name="sparkles-outline" aria-hidden="true"></ion-icon>
+          {{ (cloakTodo().length ? "redact.cloak_all" : "redact.cloak_all_done") | translate }}
+        </ion-button>
+      }
       <ion-button
         type="button"
         fill="clear"
@@ -167,7 +247,7 @@
       @for (row of shown(); track row.mask.id; let i = $index) {
         @let m = row.mask;
         <li class="re-box" [class.is-selected]="m.id === selectedId()" (focusin)="select(m.id)">
-          <fieldset class="re-box-fields" [disabled]="saving()">
+          <fieldset class="re-box-fields" [disabled]="locked()">
             <legend class="re-box-title">{{ "redact.box_n" | translate: { n: i + 1 } }}</legend>
             @for (f of fields; track f.key) {
               <label class="re-field">
@@ -185,20 +265,100 @@
             }
           </fieldset>
           <div class="re-style" role="radiogroup" [attr.aria-label]="'redact.style' | translate">
-            @for (st of styles; track st) {
+            @for (st of styles(); track st) {
               <button
                 type="button"
                 class="re-style-chip"
                 role="radio"
                 [attr.aria-checked]="m.box.Style === st"
                 [class.active]="m.box.Style === st"
-                [disabled]="saving()"
+                [disabled]="locked()"
                 (click)="setStyle(m, st)"
               >
                 {{ "redact.style." + st | translate }}
               </button>
             }
           </div>
+          @if (m.box.Style === "cloak") {
+            <div class="re-levels" role="radiogroup" [attr.aria-label]="'redact.level.label' | translate">
+              @for (l of levels(); track l.ID) {
+                <button
+                  type="button"
+                  class="re-level"
+                  role="radio"
+                  [attr.aria-checked]="m.box.Level === l.ID"
+                  [class.active]="m.box.Level === l.ID"
+                  [disabled]="locked()"
+                  (click)="setLevel(m, l.ID)"
+                >
+                  <span class="re-level-name">{{ "redact.level." + l.ID | translate }}</span>
+                  <span class="re-level-time">{{ "redact.level_estimate" | plural: l.EstimateSeconds }}</span>
+                  <span class="re-level-help">{{ "redact.level." + l.ID + "_help" | translate }}</span>
+                </button>
+              }
+            </div>
+            <button
+              type="button"
+              class="sc-switch re-faint"
+              role="switch"
+              [attr.aria-checked]="m.box.FaintBlur"
+              [disabled]="locked()"
+              (click)="toggleFaintBlur(m)"
+            >
+              <span class="sc-track" aria-hidden="true"></span>
+              <span class="mode-copy">
+                <span class="choice-title">{{ "redact.faint_blur" | translate }}</span>
+                <span class="choice-help">{{ "redact.faint_blur_help" | translate }}</span>
+              </span>
+            </button>
+            <div class="re-preview-row">
+              <ion-button
+                type="button"
+                fill="outline"
+                size="small"
+                class="re-preview-run"
+                [disabled]="locked() || row.check !== 'ok'"
+                [attr.aria-label]="'redact.preview_cloak_n' | translate: { n: i + 1 }"
+                (click)="previewCloak(m)"
+              >
+                {{ "redact.preview_cloak" | translate }}
+              </ion-button>
+              <span class="re-preview-time">{{ "redact.preview_cloak_time" | translate: { seconds: estimateSeconds(m) } }}</span>
+              <ion-button
+                type="button"
+                fill="clear"
+                size="small"
+                class="re-preview-another"
+                [disabled]="locked() || row.check !== 'ok'"
+                (click)="anotherPattern(m)"
+              >
+                {{ "redact.cloak_another" | translate }}
+              </ion-button>
+            </div>
+            @if (row.cloakState === "todo" && row.check === "ok") {
+              <p class="re-cloak-note re-preview-stale" role="status">
+                <ion-icon name="information-circle-outline" aria-hidden="true"></ion-icon>
+                {{ "redact.cloak_not_yet_hint" | translate }}
+              </p>
+            }
+            @if (sharingResize()) {
+              <p class="re-cloak-note" role="note">
+                <ion-icon name="information-circle-outline" aria-hidden="true"></ion-icon>
+                {{ "redact.cloak_sharing_note" | translate: { edge: redaction().SharingEdge } }}
+              </p>
+            }
+            @if (row.check === "noface") {
+              <p class="re-weak" role="alert">
+                <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon>
+                {{ "redact.cloak_noface" | translate }}
+              </p>
+            } @else if (row.check === "pending") {
+              <p class="re-cloak-note" role="status">
+                <ion-icon name="search-outline" aria-hidden="true"></ion-icon>
+                {{ "redact.cloak_checking" | translate }}
+              </p>
+            }
+          } @else {
           <label class="re-field re-strength">
             @if (m.box.Style === "blur") {
               <span class="re-field-label">{{ "redact.field.blur" | translate }}</span>
@@ -209,7 +369,7 @@
                 max="0.4"
                 step="0.01"
                 [value]="m.box.Blur"
-                [disabled]="saving()"
+                [disabled]="locked()"
                 (change)="setStrength(m, $event)"
               />
             } @else {
@@ -221,7 +381,7 @@
                 max="1"
                 step="0.05"
                 [value]="m.box.Opacity"
-                [disabled]="saving()"
+                [disabled]="locked()"
                 (change)="setStrength(m, $event)"
               />
             }
@@ -231,6 +391,7 @@
               <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon>
               {{ (m.box.Style === "blur" ? "redact.warn_blur" : "redact.warn_opacity") | translate }}
             </p>
+          }
           }
           <div class="re-box-buttons">
             <ion-button
@@ -250,7 +411,7 @@
               fill="clear"
               color="danger"
               class="re-box-delete"
-              [disabled]="saving()"
+              [disabled]="locked()"
               [attr.aria-label]="'redact.delete_n' | translate: { n: i + 1 }"
               [attr.title]="'redact.delete' | translate"
               (click)="deleteMask(m.id)"
@@ -263,3 +424,198 @@
     </ol>
   </aside>
 </div>
+
+@if (viewerOpen() && preview(); as p) {
+  @let size = viewerSize();
+  @let m = viewerMask();
+  <dialog
+    appModalDialog
+    class="re-viewer"
+    aria-labelledby="re-viewer-title"
+    (cancel)="$event.preventDefault()"
+    (click)="$event.target === $event.currentTarget && closeViewer()"
+  >
+    <div class="re-viewer-inner">
+      <header class="re-viewer-head">
+        <h3 class="re-viewer-title" id="re-viewer-title">{{ "redact.preview_title" | translate }}</h3>
+        @if (viewerFaces().length > 1) {
+          <span class="re-viewer-face">{{ "redact.preview_face_of" | translate: { n: viewerIndex() + 1, total: viewerFaces().length } }}</span>
+          <span class="re-viewer-step">
+            <ion-button type="button" fill="clear" color="medium" size="small" class="re-viewer-prev" [disabled]="viewerIndex() <= 0 || cloaking()" [attr.aria-label]="'redact.preview_prev' | translate" (click)="stepFace(-1)">
+              <ion-icon slot="icon-only" name="chevron-back-outline" aria-hidden="true"></ion-icon>
+            </ion-button>
+            <ion-button type="button" fill="clear" color="medium" size="small" class="re-viewer-next" [disabled]="viewerIndex() >= viewerFaces().length - 1 || cloaking()" [attr.aria-label]="'redact.preview_next' | translate" (click)="stepFace(1)">
+              <ion-icon slot="icon-only" name="chevron-forward-outline" aria-hidden="true"></ion-icon>
+            </ion-button>
+          </span>
+        }
+        <ion-button type="button" fill="clear" color="medium" size="small" class="re-viewer-close" [attr.aria-label]="'redact.preview_close' | translate" (click)="closeViewer()">
+          <ion-icon slot="icon-only" name="close-outline" aria-hidden="true"></ion-icon>
+        </ion-button>
+      </header>
+
+      <div
+        class="re-stage-fit"
+        [style.--w]="size.w"
+        [style.--h]="size.h"
+        (pointerdown)="viewerMode() === 'compare' && wipeFromPointer($event, 'down')"
+        (pointermove)="viewerMode() === 'compare' && wipeFromPointer($event, 'move')"
+        (pointerup)="wipeFromPointer($event, 'up')"
+        (pointercancel)="wipeFromPointer($event, 'up')"
+      >
+        @if (viewerMode() === "change") {
+          <img class="re-viewer-img" [src]="'data:image/jpeg;base64,' + p.data.Change" alt="" draggable="false" />
+        } @else {
+          <img class="re-viewer-img" [src]="'data:image/jpeg;base64,' + p.data.Before" alt="" draggable="false" />
+          @if (!holdingBefore()) {
+            <img
+              class="re-viewer-img is-after"
+              [src]="'data:image/jpeg;base64,' + p.data.After"
+              [style.clip-path]="'inset(0 0 0 ' + wipe() + '%)'"
+              alt=""
+              draggable="false"
+            />
+            <span class="re-wipe-label is-before">{{ "redact.preview_before" | translate }}</span>
+            <span class="re-wipe-label is-after">{{ "redact.preview_after" | translate }}</span>
+            <div class="re-wipe-line" [style.left.%]="wipe()" aria-hidden="true"></div>
+            <button
+              type="button"
+              class="re-wipe-handle"
+              role="slider"
+              [style.left.%]="wipe()"
+              [attr.aria-label]="'redact.preview_slider' | translate"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              [attr.aria-valuenow]="round(wipe())"
+              (keydown)="wipeKey($event)"
+            >
+              <ion-icon name="swap-horizontal-outline" aria-hidden="true"></ion-icon>
+            </button>
+          } @else {
+            <span class="re-wipe-label is-before">{{ "redact.preview_before" | translate }}</span>
+          }
+        }
+        @if (cloaking()) {
+          <div class="re-viewer-busy" role="status" aria-live="polite">
+            @let cp = cloakProgress();
+            <ion-progress-bar [type]="cp ? 'determinate' : 'indeterminate'" [value]="(cp?.percent ?? 0) / 100"></ion-progress-bar>
+            <span>{{ (cp ? "redact.cloak_progress" : "redact.cloak_waiting") | translate: { item: cp?.item, items: cp?.items, percent: cp?.percent } }}</span>
+            <ion-button type="button" fill="clear" color="danger" size="small" class="sc-progress-cancel" (click)="cancelSave()">
+              {{ "process.cancel" | translate }}
+            </ion-button>
+          </div>
+        }
+      </div>
+
+      <div class="re-viewer-controls">
+        <div class="rd-views re-viewer-modes" role="radiogroup" [attr.aria-label]="'redact.view.label' | translate">
+          <button type="button" class="re-style-chip" role="radio" [attr.aria-checked]="viewerMode() === 'compare'" [class.active]="viewerMode() === 'compare'" (click)="viewerMode.set('compare')">
+            {{ "redact.preview_mode_compare" | translate }}
+          </button>
+          <button type="button" class="re-style-chip" role="radio" [attr.aria-checked]="viewerMode() === 'change'" [class.active]="viewerMode() === 'change'" (click)="viewerMode.set('change')">
+            {{ "redact.preview_mode_change" | translate: { gain: p.data.ChangeGain } }}
+          </button>
+        </div>
+        @if (viewerMode() === "compare") {
+          <button
+            type="button"
+            class="re-style-chip re-viewer-hold"
+            [attr.aria-pressed]="holdingBefore()"
+            (pointerdown)="holdingBefore.set(true)"
+            (pointerup)="holdingBefore.set(false)"
+            (pointerleave)="holdingBefore.set(false)"
+            (pointercancel)="holdingBefore.set(false)"
+            (keydown.space)="holdingBefore.set(true)"
+            (keyup.space)="holdingBefore.set(false)"
+          >
+            {{ "redact.preview_hold_btn" | translate }}
+          </button>
+        }
+      </div>
+      <p class="re-viewer-caption">
+        {{ (viewerMode() === "change" ? "redact.preview_change_note" : "redact.preview_drag_hint") | translate }}
+      </p>
+
+      <footer class="re-viewer-foot">
+        <p class="re-viewer-saved">
+          @if (m) {
+            <strong>{{ "redact.level." + m.box.Level | translate }}</strong>
+            @if (m.box.FaintBlur) {
+              <span class="sc-pill">{{ "redact.faint_blur" | translate }}</span>
+            }
+          }
+          <span>{{ "redact.preview_saved_as" | translate: { edge: redaction().SharingEdge } }}</span>
+        </p>
+        <span class="re-viewer-actions">
+          <ion-button type="button" fill="outline" size="small" class="re-viewer-another" [disabled]="locked()" (click)="viewerAnother()">
+            {{ "redact.cloak_another" | translate }}
+          </ion-button>
+          <ion-button type="button" size="small" class="re-viewer-done" (click)="closeViewer()">
+            {{ "redact.preview_done" | translate }}
+          </ion-button>
+        </span>
+      </footer>
+    </div>
+  </dialog>
+}
+
+@if (askCloak()) {
+  <dialog appModalDialog class="re-viewer re-ask" role="alertdialog" aria-labelledby="re-ask-title" aria-describedby="re-ask-body" (cancel)="$event.preventDefault()">
+    <div class="re-viewer-inner">
+      <h3 class="re-viewer-title" id="re-ask-title">{{ "redact.cloak_found" | plural: askInfo().count }}</h3>
+      <p class="re-note" id="re-ask-body">{{ "redact.cloak_found_help" | translate }}</p>
+      <div class="re-ask-actions">
+        <ion-button type="button" class="re-ask-now" (click)="answerAsk(true)">
+          {{ "redact.cloak_all_now" | plural: askInfo().count : { seconds: askInfo().seconds } }}
+        </ion-button>
+        <ion-button type="button" fill="outline" class="re-ask-review" (click)="answerAsk(false)">
+          {{ "redact.cloak_review_first" | translate }}
+        </ion-button>
+      </div>
+    </div>
+  </dialog>
+}
+
+@if (checkOpen() && checkResult(); as r) {
+  <dialog
+    appModalDialog
+    class="re-viewer re-checkdlg"
+    aria-labelledby="re-check-title"
+    (cancel)="$event.preventDefault()"
+    (click)="$event.target === $event.currentTarget && closeCheck()"
+  >
+    <div class="re-viewer-inner">
+      <header class="re-viewer-head">
+        <h3 class="re-viewer-title" id="re-check-title">{{ "redact.check.title" | translate }}</h3>
+        <ion-button type="button" fill="clear" color="medium" size="small" class="re-viewer-close" [attr.aria-label]="'redact.check.close' | translate" (click)="closeCheck()">
+          <ion-icon slot="icon-only" name="close-outline" aria-hidden="true"></ion-icon>
+        </ion-button>
+      </header>
+      <div class="re-checkdlg-body">
+        @if (cloaking()) {
+          <div class="re-viewer-busy is-inline" role="status" aria-live="polite">
+            @let cp = cloakProgress();
+            <ion-progress-bar [type]="cp ? 'determinate' : 'indeterminate'" [value]="(cp?.percent ?? 0) / 100"></ion-progress-bar>
+            <span>{{ (cp ? "redact.cloak_progress" : "redact.check.running") | translate: { item: cp?.item, items: cp?.items, percent: cp?.percent } }}</span>
+            <ion-button type="button" fill="clear" color="danger" size="small" class="sc-progress-cancel" (click)="cancelSave()">
+              {{ "process.cancel" | translate }}
+            </ion-button>
+          </div>
+        }
+        <app-redact-check [state]="r.state" [stale]="checkStale()" [heading]="false" [compare]="compareFace" />
+      </div>
+      <footer class="re-viewer-foot">
+        <span class="re-viewer-actions">
+          @if (checkStale()) {
+            <ion-button type="button" fill="outline" size="small" class="re-check-again" [disabled]="locked()" (click)="runCheck()">
+              {{ "redact.check.again" | translate }}
+            </ion-button>
+          }
+          <ion-button type="button" size="small" class="re-check-back" [disabled]="cloaking()" (click)="closeCheck()">
+            {{ "redact.check.back" | translate }}
+          </ion-button>
+        </span>
+      </footer>
+    </div>
+  </dialog>
+}

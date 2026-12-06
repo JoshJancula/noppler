@@ -81,6 +81,9 @@ func TestOpenRedaction(t *testing.T) {
 	if dto.Detection != "none" || dto.Masks == nil || len(dto.Masks) != 0 || dto.OutputFormat != "png" {
 		t.Fatalf("detection %q masks %v format %q", dto.Detection, dto.Masks, dto.OutputFormat)
 	}
+	if dto.SharingEdge != 1080 {
+		t.Fatalf("sharing edge %d", dto.SharingEdge)
+	}
 	cfg, err := jpeg.DecodeConfig(bytes.NewReader(dto.Preview))
 	if err != nil || cfg.Width != dto.PreviewWidth || cfg.Height != dto.PreviewHeight || cfg.Width != 300 {
 		t.Fatalf("preview %+v %v", cfg, err)

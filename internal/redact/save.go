@@ -2,6 +2,7 @@ package redact
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -76,7 +77,13 @@ const saveAttempts = 20
 // checked with Verify before it is published. It returns the path written.
 // dest's extension is not checked; use OutputPath first.
 func (s *Snapshot) Save(dest string, masks []Mask) (string, error) {
-	data, err := s.Render(masks)
+	return s.SaveContext(context.Background(), dest, masks, nil)
+}
+
+// SaveContext is Save with cloaks that can be cancelled; see RenderContext.
+// A cancelled save writes nothing.
+func (s *Snapshot) SaveContext(ctx context.Context, dest string, masks []Mask, progress func(CloakProgress)) (string, error) {
+	data, err := s.RenderContext(ctx, masks, progress)
 	if err != nil {
 		return "", err
 	}

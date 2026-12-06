@@ -8,10 +8,12 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/JoshJancula/noppler/internal/history"
 	"github.com/JoshJancula/noppler/internal/i18n"
+	"github.com/JoshJancula/noppler/internal/pipeline"
 	"github.com/JoshJancula/noppler/internal/redact"
 )
 
@@ -23,12 +25,21 @@ type RedactBox struct {
 	Y      int
 	Width  int
 	Height int
-	// Style is "box" or "blur".
+	// Style is "box", "blur", or "cloak".
 	Style string
 	// Opacity of a black box, in (0, 1].
 	Opacity float64
 	// Blur strength: sigma as a fraction of the box width.
 	Blur float64
+	// Level is "light", "standard", or "strong" for a cloak; see
+	// RedactionDTO.Levels. Empty for other styles.
+	Level string
+	// FaintBlur softens the face under a cloak before the cloak is computed.
+	// Cloak boxes only.
+	FaintBlur bool
+	// Variant picks another cloak pattern of the same strength; 0 is the
+	// default. Cloak boxes only.
+	Variant int
 }
 
 func boxDTO(r redact.Rect) RedactBox {
@@ -37,11 +48,44 @@ func boxDTO(r redact.Rect) RedactBox {
 
 func (b RedactBox) mask() redact.Mask {
 	return redact.Mask{
-		Rect:    redact.Rect{X: b.X, Y: b.Y, Width: b.Width, Height: b.Height},
-		Style:   redact.Style(b.Style),
-		Opacity: b.Opacity,
-		Blur:    b.Blur,
+		Rect:      redact.Rect{X: b.X, Y: b.Y, Width: b.Width, Height: b.Height},
+		Style:     redact.Style(b.Style),
+		Opacity:   b.Opacity,
+		Blur:      b.Blur,
+		Level:     redact.CloakLevel(b.Level),
+		FaintBlur: b.FaintBlur,
+		Variant:   b.Variant,
 	}
+}
+
+// RedactLevelDTO is a cloak level the app offers.
+type RedactLevelDTO struct {
+	// ID is "light", "standard", or "strong".
+	ID string
+	// EstimateSeconds is roughly how long one face takes to cloak.
+	EstimateSeconds int
+}
+
+// cloakEstimates are seconds per face for each level, in display order: the
+// slowest face measured on an M1 Max (7, 14, and 18 s) rounded up for slower
+// machines. A level missing from redact.CloakLevels is not offered.
+var cloakEstimates = []struct {
+	level   redact.CloakLevel
+	seconds int
+}{
+	{redact.CloakLight, 10},
+	{redact.CloakStandard, 20},
+	{redact.CloakStrong, 25},
+}
+
+func cloakLevels() []RedactLevelDTO {
+	out := make([]RedactLevelDTO, 0, len(cloakEstimates))
+	for _, e := range cloakEstimates {
+		if _, ok := redact.CloakLevels[e.level]; ok {
+			out = append(out, RedactLevelDTO{ID: string(e.level), EstimateSeconds: e.seconds})
+		}
+	}
+	return out
 }
 
 // RedactionDTO describes an opened photo. No path crosses the bridge: the
@@ -68,13 +112,23 @@ type RedactionDTO struct {
 	// the face. They are measured, not enforced.
 	BlurWarnBelow    float64
 	OpacityWarnBelow float64
+	// Levels are the cloak levels on offer, with a time estimate per face.
+	Levels []RedactLevelDTO
+	// FaintBlur is the blur strength under a cloak, as a fraction of the box
+	// width, for the live preview.
+	FaintBlur float64
+	// SharingEdge is the long side, in pixels, of a copy saved with a cloak.
+	// A photo already at or under it keeps its size.
+	SharingEdge int
 }
 
 // RedactSavedDTO is a saved copy. Path is empty when the save dialog was
-// cancelled. Preview is decoded from the file as written, so the UI shows
+// cancelled or the save was (Cancelled). Preview is decoded from the file as written, so the UI shows
 // exactly what was saved.
 type RedactSavedDTO struct {
-	Path          string
+	Path string
+	// Cancelled is true when Cancel stopped the save; nothing was written.
+	Cancelled     bool
 	Preview       []byte
 	PreviewWidth  int
 	PreviewHeight int
@@ -86,6 +140,9 @@ type redaction struct {
 	id     string
 	source string
 	snap   *redact.Snapshot
+	// faces are the faces of the last CheckRedaction, so a comparison names
+	// a face by position and never takes a box from the UI.
+	faces []redact.Face
 }
 
 // OpenRedaction closes any open photo, then decodes the remembered file at
@@ -141,6 +198,9 @@ func (s *Service) OpenRedaction(index int) (RedactionDTO, error) {
 		OutputFormat:     string(snap.Output()),
 		BlurWarnBelow:    redact.BlurWarnBelow,
 		OpacityWarnBelow: redact.OpacityWarnBelow,
+		Levels:           cloakLevels(),
+		FaintBlur:        redact.FaintBlur,
+		SharingEdge:      redact.SharingEdge,
 	}
 	for _, b := range boxes {
 		dto.Masks = append(dto.Masks, boxDTO(b))
@@ -150,9 +210,14 @@ func (s *Service) OpenRedaction(index int) (RedactionDTO, error) {
 
 // ExportRedaction checks the session and boxes, asks where to save, and writes
 // a new file without replacing any. It returns the saved copy, with an empty
-// Path when the save dialog was cancelled. The session stays open either way.
+// Path when the save dialog was cancelled, and Cancelled set when Cancel
+// stopped a save in progress (nothing is written then). Cloaks take a while:
+// progress is emitted as stage "cloak". The session stays open either way.
 func (s *Service) ExportRedaction(sessionID string, masks []RedactBox) (RedactSavedDTO, error) {
 	path, err := s.exportRedaction(sessionID, masks)
+	if errors.Is(err, context.Canceled) {
+		return RedactSavedDTO{Cancelled: true}, nil
+	}
 	if err != nil || path == "" {
 		return RedactSavedDTO{}, err
 	}
@@ -222,12 +287,16 @@ func (s *Service) exportRedaction(sessionID string, masks []RedactBox) (string, 
 		return "", s.redactError("export", err)
 	}
 	start := time.Now()
-	written, err := r.snap.Save(dest, rects)
+	written, err := r.snap.SaveContext(ctx, dest, rects, s.cloakProgress())
 	if err != nil {
+		if ctx.Err() != nil {
+			return "", context.Canceled
+		}
 		return "", s.redactError("export", err)
 	}
 	slog.Info("redact export", "format", r.snap.Output(), "boxes", len(rects),
 		"ms", time.Since(start).Milliseconds())
+	s.rememberSaved(written, r.source, rects)
 	_ = s.hist.Add(history.Entry{
 		Input:      r.source,
 		Output:     written,
@@ -236,6 +305,44 @@ func (s *Service) exportRedaction(sessionID string, masks []RedactBox) (string, 
 		DurationMs: time.Since(start).Milliseconds(),
 	})
 	return written, nil
+}
+
+// cloakProgress turns cloak steps into "cloak" progress events: Percent is
+// overall across all faces, Item and Items say which face. Repeats are
+// dropped.
+func (s *Service) cloakProgress() func(redact.CloakProgress) {
+	last := -1
+	return func(p redact.CloakProgress) {
+		if p.Steps <= 0 || p.Faces <= 0 {
+			return
+		}
+		pct := ((p.Face-1)*p.Steps + p.Step) * 100 / (p.Faces * p.Steps)
+		if pct == last {
+			return
+		}
+		last = pct
+		s.emitProgress(pipeline.Progress{Stage: "cloak", Percent: pct, Item: p.Face, Items: p.Faces})
+	}
+}
+
+// CheckCloak reports, for each box, whether a face was found in it that a
+// cloak can work on. It is cheap enough to call when a box becomes a cloak
+// box or moves. Boxes that are invalid or outside the photo report false.
+func (s *Service) CheckCloak(sessionID string, boxes []RedactBox) ([]bool, error) {
+	s.mu.Lock()
+	r := s.redaction
+	s.mu.Unlock()
+	if r == nil || sessionID == "" || r.id != sessionID {
+		return nil, s.errorf("error.redact_session")
+	}
+	if len(boxes) > redact.MaxMasks {
+		return nil, fmt.Errorf("%w: %d boxes, the limit is %d", redact.ErrMasks, len(boxes), redact.MaxMasks)
+	}
+	out := make([]bool, len(boxes))
+	for i, b := range boxes {
+		out[i] = r.snap.CanCloak(b.mask().Rect)
+	}
+	return out, nil
 }
 
 // CloseRedaction releases the open photo when sessionID matches it. A stale
@@ -273,6 +380,13 @@ func (s *Service) redactError(op string, err error) error {
 	slog.Warn("redact "+op+" failed", "err", err)
 	if ext, ok := errors.AsType[*redact.ExtensionError](err); ok {
 		return errors.New(i18n.T(s.locale(), "error.redact_extension", map[string]string{"ext": ext.Want}))
+	}
+	if box, ok := errors.AsType[*redact.CloakBoxError](err); ok {
+		key := "error.redact_cloak_noface"
+		if errors.Is(box.Err, redact.ErrCloakFace) {
+			key = "error.redact_cloak_small"
+		}
+		return errors.New(i18n.T(s.locale(), key, map[string]string{"n": strconv.Itoa(box.Index + 1)}))
 	}
 	for _, k := range redactKeys {
 		if errors.Is(err, k.err) {

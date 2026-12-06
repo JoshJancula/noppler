@@ -37,6 +37,8 @@ type Dialogs interface {
 	// SavePhoto picks where a redacted photo goes. defaultPath is the
 	// suggested folder and name; format ("jpeg" or "png") sets the filter.
 	SavePhoto(ctx context.Context, lang, defaultPath, format string) (string, error)
+	// OpenPhoto picks one photo to read; "" when the dialog is dismissed.
+	OpenPhoto(ctx context.Context, lang string) (string, error)
 }
 
 // Events emits progress and diagnostics updates to the UI.
@@ -81,6 +83,9 @@ type Service struct {
 	lang   atomic.Pointer[string]
 	// redaction is the one open photo, or nil.
 	redaction *redaction
+	// savedRedactions are the copies this session wrote, by path, so the
+	// recognition check can be asked for only those.
+	savedRedactions map[string]savedRedaction
 
 	// analyze runs one file's analysis; nil uses pipeline.Analyze.
 	analyze func(context.Context, pipeline.AnalyzeOptions) (pipeline.AnalyzeResult, error)

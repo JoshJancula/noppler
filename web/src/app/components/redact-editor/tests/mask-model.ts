@@ -19,7 +19,7 @@ import {
 
 const photo = { width: 4000, height: 3000 };
 const solid = (X: number, Y: number, Width: number, Height: number): RedactBox => ({
-  X, Y, Width, Height, Style: "box", Opacity: 1, Blur: 0.16,
+  X, Y, Width, Height, Style: "box", Opacity: 1, Blur: 0.16, Level: "", FaintBlur: false, Variant: 0,
 });
 
 describe("mask geometry", () => {

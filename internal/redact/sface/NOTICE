@@ -1,0 +1,15 @@
+weights.f32 is derived from the SFace face recognition model
+(https://github.com/opencv/opencv_zoo, models/face_recognition_sface,
+face_recognition_sface_2021dec.onnx, sha256
+0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79), licensed
+under the Apache License, Version 2.0 (see LICENSE in this directory). The
+method is described in "SFace: Sigmoid-Constrained Hypersphere Loss for Robust
+Face Recognition" (Zhong et al., 2021).
+
+Changes made to the original work: the convolution weights, PReLU slopes, and
+fully connected weights were extracted in graph order as little-endian
+float32. Every batch normalization was folded into the convolution or fully
+connected layer it adjoins (the one before the flatten step becomes a
+per-channel scale on the fully connected weights). No weights were retrained.
+
+SFace was trained on the MS-Celeb-1M dataset. No dataset images are included.

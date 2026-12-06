@@ -1,0 +1,112 @@
+<section class="rc" [class.is-stale]="stale()" [attr.aria-busy]="state().status === 'loading'">
+  @if (heading()) {
+    <h3 class="rc-title">{{ "redact.check.title" | translate }}</h3>
+  }
+  @if (stale()) {
+    <p class="rc-stale" role="status"><span class="sc-pill sc-pill-warn">{{ "redact.check.stale" | translate }}</span></p>
+  }
+  @switch (state().status) {
+    @case ("loading") {
+      <p class="rc-status" role="status">{{ "redact.check.loading" | translate }}</p>
+    }
+    @case ("failed") {
+      <p class="rc-status">{{ "redact.check.failed" | translate }}</p>
+    }
+    @default {
+      @if (check(); as c) {
+        @if (c.Faces.length) {
+          <ul class="rc-list">
+            @for (f of c.Faces; track $index; let i = $index) {
+              <li class="rc-row" [attr.data-verdict]="faceVerdict(f)">
+                @if (f.Thumbnail) {
+                  <img class="rc-thumb" [src]="'data:image/jpeg;base64,' + f.Thumbnail" alt="" />
+                }
+                <div class="rc-body">
+                  <p class="rc-head">
+                    {{
+                      "redact.check.face_head"
+                        | translate
+                          : {
+                              n: i + 1,
+                              applied:
+                                appliedKey(f)
+                                | translate
+                                  : {
+                                      level: f.Level ? ("redact.level." + f.Level | translate) : "",
+                                      percent: opacityPercent(f.Opacity),
+                                    },
+                            }
+                    }}
+                  </p>
+                  @if (f.Found) {
+                    @let s = sentence(f);
+                    <p class="rc-line">
+                      {{ s.before }}<span class="rc-result" [class.is-match]="f.Match">{{ (f.Match ? "redact.check.v_recognises" : "redact.check.v_not_recognises") | translate }}</span>{{ s.after }}
+                    </p>
+                  } @else {
+                    <p class="rc-line">{{ "redact.check.line_not_found" | translate }}</p>
+                  }
+                  @if (faceVerdict(f) === "uncovered_match") {
+                    <p class="rc-warn">{{ "redact.check.uncovered_match" | translate }}</p>
+                  }
+                  <div class="rc-ref">
+                    @if (comparing().has(i)) {
+                      <span class="rc-ref-status" role="status">{{ "redact.check.comparing" | translate }}</span>
+                    } @else {
+                      <ion-button
+                        type="button"
+                        fill="clear"
+                        size="small"
+                        color="tertiary"
+                        class="rc-compare"
+                        [attr.aria-label]="'redact.check.compare_n' | translate: { n: i + 1 }"
+                        (click)="compareFace(i)"
+                      >
+                        {{ "redact.check.compare" | translate }}
+                      </ion-button>
+                    }
+                    @if (refs().get(i); as ref) {
+                      @if (!ref.RefFound) {
+                        <p class="rc-line">{{ "redact.check.ref_none" | translate }}</p>
+                      } @else {
+                        @let v = refVerdict(ref);
+                        @let emphasis = refEmphasis(v);
+                        <div class="rc-ref-result">
+                          <p class="rc-ref-title">{{ "redact.check.ref_title" | translate }}</p>
+                          <dl class="rc-ref-scores">
+                            <dt>{{ "redact.check.ref_original" | translate }}</dt>
+                            <dd>{{ (ref.Before.Match ? "redact.check.ref_row_same" : "redact.check.ref_row_different") | translate: { percent: pct(ref.Before.Similarity) } }}</dd>
+                            <dt>{{ "redact.check.ref_redacted" | translate }}</dt>
+                            <dd [class.rc-ref-good]="emphasis === 'good'" [class.rc-ref-bad]="emphasis === 'bad'">
+                              @if (ref.After.Found) {
+                                {{ (ref.After.Match ? "redact.check.ref_row_same" : "redact.check.ref_row_different") | translate: { percent: pct(ref.After.Similarity) } }}
+                              } @else {
+                                {{ "redact.check.ref_after_notfound" | translate }}
+                              }
+                            </dd>
+                          </dl>
+                          <p class="rc-ref-verdict" [class.rc-ref-good]="emphasis === 'good'" [class.rc-ref-bad]="emphasis === 'bad'" [attr.data-verdict]="v">
+                            {{ "redact.check.ref_v_" + v | translate }}
+                          </p>
+                          <p class="rc-note">{{ "redact.check.ref_privacy" | translate }}</p>
+                        </div>
+                      }
+                    }
+                  </div>
+                </div>
+              </li>
+            }
+          </ul>
+        } @else {
+          <p class="rc-status">{{ "redact.check.none" | translate }}</p>
+        }
+        <p class="rc-note">
+          {{ "redact.check.footnote" | translate: { detector: c.Detector, recognizer: c.Recognizer, threshold: thresholdPct() } }}
+          @if (hasCloak()) {
+            {{ "redact.check.cloak_note" | translate }}
+          }
+        </p>
+      }
+    }
+  }
+</section>

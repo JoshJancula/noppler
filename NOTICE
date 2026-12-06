@@ -5,3 +5,11 @@ Powered by Noppler: https://github.com/JoshJancula/noppler
 This product includes YAMNet model weights by Google LLC, licensed under the
 Apache License, Version 2.0. Its notice is in internal/dsp/yamnet/NOTICE and,
 in release archives, in THIRD_PARTY_LICENSES.txt.
+
+This product includes face model weights, each with its notice in its
+directory and, in release archives, in THIRD_PARTY_LICENSES.txt:
+- YuNet face detection (internal/redact/yunet), MIT License.
+- SFace face recognition (internal/redact/sface), Apache License, Version 2.0.
+- InsightFace MobileFaceNet face recognition (internal/redact/mbf), used by the
+  face cloak. InsightFace makes its pretrained models available for
+  non-commercial research purposes only; Noppler is free and not sold.

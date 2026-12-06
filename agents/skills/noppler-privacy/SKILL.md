@@ -22,6 +22,17 @@ globs:
   authority for open/save of media.
 - Copy and UI must not promise “undetectable,” “anonymous,” or guaranteed
   anti-geolocation. Prefer: disrupts Doppler-style low-frequency matching.
+- Face redaction claims: a box or blur covers a face; a cloak "aims to
+  confuse facial recognition software" and "may reduce matching by some current
+  systems". Never say a cloak defeats recognition, anonymizes, is undetectable,
+  or guarantees anything. The recognition check is "one test model, not a
+  guarantee"; report its numbers as measured, low or high.
+- Photos the user picks for redaction or for the "compare with another photo"
+  check stay in memory or are written only where the user saves. Never log
+  their paths in error messages, copy them, or add the comparison photo to
+  history.
+- Real people's photos never go into the repository, test data, or CI. Face
+  tests use generated images or fixtures the user has approved.
 - Temp work dirs are private, rooted, and cleaned up after success or failure
   when safe.
 - Log export is user-triggered. Do not phone home diagnostics.

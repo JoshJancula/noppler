@@ -62,6 +62,9 @@ type Snapshot struct {
 	img    image.Image
 	source scrub.Format
 	icc    []byte
+	// cloaks keeps computed cloaks for photos opened with Decode; nil
+	// elsewhere (no cache).
+	cloaks *cloakCache
 }
 
 // Width is the upright width in pixels.
@@ -143,7 +146,7 @@ func Decode(ctx context.Context, data []byte, opt Options) (*Snapshot, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Snapshot{img: img, source: format, icc: scrub.ICCProfile(data)}, nil
+	return &Snapshot{img: img, source: format, icc: scrub.ICCProfile(data), cloaks: &cloakCache{}}, nil
 }
 
 // isAVIF reports an AVIF major brand. The bundled ffmpeg has no software AV1
