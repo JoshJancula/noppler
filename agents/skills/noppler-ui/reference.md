@@ -66,10 +66,16 @@ Hide/collapse toggles: clear when closed, **`color="danger"` when open**
 
 ## Visual matrix recipe
 
-`ui-shots.mjs` (this skill directory) builds nothing: build the app to a temp
-dir (`npx ng build --output-path <tmp>`, Node >= 22.22), then run it with a
-`playwright-core` install (`PLAYWRIGHT_DIR`). It mocks `window.go.desktop.Service`
-(interface in `web/src/app/models/bridge.ts`), forces `localStorage["noppler.theme"]`,
-and captures empty, files, results, and settings per theme and width. Compare
+`node scripts/util/ui-shots.mjs [out-dir]` (default `local/ui-shots`). It
+serves a built app (`--app <dir>`, default `desktop/assets/build/browser`, or
+`--build` to build `web/` first with Node >= 22.22), mocks
+`window.go.desktop.Service` (`web/src/app/models/bridge.ts`), forces
+`localStorage["noppler.theme"]`, and captures per theme and width at window
+heights 640, 760, 900, 1080. It needs `playwright-core`: set `PLAYWRIGHT_DIR`
+to a directory whose `node_modules` has it (`CHROME` picks the browser).
+
+The default scenario is `scripts/util/ui-shots-default.mjs` (empty, files,
+results, settings). For other states pass `--scenario <file>`: copy the default,
+mock the feature's bridge calls, and call `shot(name)` at each state. Compare
 dark shots against a baseline build; inspect light shots for white-on-grey
 nesting, low-contrast amber text, and empty gutters on wide windows.
