@@ -78,7 +78,11 @@ func TestRedactWritesWithBoxes(t *testing.T) {
 	if stdout != want+"\n" {
 		t.Fatalf("stdout %q", stdout)
 	}
-	if !strings.Contains(stderr, "file://"+filepath.ToSlash(strings.ReplaceAll(want, " ", "%20"))) {
+	link := filepath.ToSlash(strings.ReplaceAll(want, " ", "%20"))
+	if !strings.HasPrefix(link, "/") {
+		link = "/" + link // Windows drive paths: file:///C:/...
+	}
+	if !strings.Contains(stderr, "file://"+link) {
 		t.Fatalf("stderr has no escaped file link: %q", stderr)
 	}
 	if !strings.Contains(stderr, "Check the file before you share it.") {

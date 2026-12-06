@@ -92,7 +92,9 @@ func TestSSIMGradMatchesFiniteDifference(t *testing.T) {
 	if l, _ := ssimLoss(base, base); math.Abs(float64(l)) > 1e-6 {
 		t.Fatalf("loss %v for identical images", l)
 	}
-	const eps = 5e-3
+	// Large enough that float32 rounding of the loss does not swamp the
+	// difference (at 5e-3 it is off by several percent on amd64).
+	const eps = 2e-2
 	for _, i := range []int{0, 37, w*h + 21, 3*w*h - 1} {
 		orig := x.d[i]
 		x.d[i] = orig + eps
