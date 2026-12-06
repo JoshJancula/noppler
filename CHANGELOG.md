@@ -1,5 +1,26 @@
 # Changelog
 
+## [1.0.0](https://github.com/JoshJancula/noppler/compare/v0.1.0...v1.0.0) (2026-12-06)
+
+
+### Added
+
+* **destroy:** replace the quiet bins under speech in auto ([812cb90](https://github.com/JoshJancula/noppler/commit/812cb904ce22aca52081c3445c89f4bec146e4fa))
+* **i18n:** add German, Spanish, French, Polish, Portuguese, Russian and Ukrainian ([a361f51](https://github.com/JoshJancula/noppler/commit/a361f51dd5cca65d6695119aad23b067c7579fd4))
+* **i18n:** plurals, locale formatting and translated desktop errors ([d7d40a1](https://github.com/JoshJancula/noppler/commit/d7d40a18582ef6485ac1541c1b863fa83411364e))
+* **logs:** call the formatted log view Pretty ([ff9018a](https://github.com/JoshJancula/noppler/commit/ff9018a26de805408c72a3cfdc667dba43311c52))
+* **logs:** move the Pretty/Raw switch to the right of the search box ([359097d](https://github.com/JoshJancula/noppler/commit/359097dba7574137a8a0d8b6c54af5c01704cf23))
+* **logs:** readable log view with a raw toggle ([8413c27](https://github.com/JoshJancula/noppler/commit/8413c2723f0bf5a75012d161adc55dc383059cab))
+* **redact:** add blur, box opacity, and preview controls ([4c41870](https://github.com/JoshJancula/noppler/commit/4c418707744c0aefb152b776f82df1b5db4a3da0))
+* **redact:** cloak faces and check recognition before saving ([99b449a](https://github.com/JoshJancula/noppler/commit/99b449a1f6491c390b0cdf360ac626ec1ac214a8))
+* **redact:** cover faces in photos with reviewed black boxes ([24af1b7](https://github.com/JoshJancula/noppler/commit/24af1b7ec8161323f9f7fd453239d7f2e240ce93))
+
+
+### Fixed
+
+* **dsp:** remove the other harmonics of a pass found on one line ([19745eb](https://github.com/JoshJancula/noppler/commit/19745eba568d82e2bc58400b5861d8d284b36dfb))
+* **logs:** keep the search box width steady while typing ([3fa7ad7](https://github.com/JoshJancula/noppler/commit/3fa7ad72c9b9b8ad8b48d7abc8327d5020236524))
+
 ## 0.1.0 (2026-12-03)
 
 
