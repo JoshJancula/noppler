@@ -69,6 +69,15 @@ way, rewrite it.
 - Cut sections that are how-to lists or that only repeat other docs. Link to
   the other doc instead.
 - Prefer one good table or list over several paragraphs.
+- No filler about the obvious. Cut sentences that describe the UI flow
+  ("you review every face before saving", "click Save to save"), restate
+  what any app does, reassure, or market. A feature blurb says what the
+  feature does and what it is for, nothing else. If a reader would think
+  "obviously", the sentence goes.
+- Use the term people actually say, not a coined or hyphenated variant:
+  "facial recognition software", not "face-recognition software". When
+  unsure, write the phrase a non-technical person would type into a search
+  box.
 
 ## Accurate
 
@@ -88,6 +97,12 @@ way, rewrite it.
   folder.
 - Link files in tables (``[`fine.go`](../internal/dsp/fine.go)``); leave
   function names as plain code.
+- Script and file names that point at a real path in the repo get the same
+  treatment, including same-directory basenames in inventory tables. Write
+  ``[`package-release.sh`](package-release.sh)``, not bare
+  `` `package-release.sh` ``. Link other real paths named in the row the same
+  way (workflows, sibling docs). Skip names that are not paths (commands,
+  flags, image tags, conceptual labels).
 - Check that every link resolves before handing off.
 
 ## Diagrams
