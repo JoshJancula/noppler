@@ -6,7 +6,7 @@
 </h1>
 
 Noppler strips the location clues out of your videos, audio and photos. It
-does two things:
+does three things:
 
 **Breaks up Doppler patterns.** Planes, propellers and engines in the
 background leave Doppler patterns that can pin a recording to a time and place.
@@ -21,8 +21,13 @@ and removes it without re-encoding, so the picture and sound stay exactly as
 they were. It handles JPEG, PNG, WebP and HEIC photos as well as video and
 audio.
 
-No tool can promise a recording is untraceable, Noppler aims to make yours
-annoyingly difficult to place.
+**Redacts faces.** Black out or blur the faces in a photo, or cloak them: the
+face still looks like you to friends, but carries a faint pattern meant to
+throw off facial recognition software. Noppler then shows how well a facial
+recognition model can still match each face. See [docs/faces.md](docs/faces.md).
+
+No tool can promise a recording can't be traced or a face can't be recognised.
+Noppler aims to make both annoyingly difficult.
 
 ## Install
 
@@ -83,6 +88,10 @@ noppler analyze in.mp4 in_noppler.mp4
 noppler scrub --inspect IMG_1234.HEIC
 # scrub metadata
 noppler scrub IMG_1234.HEIC clip.mov
+# cover faces in a photo (box, blur, or cloak)
+noppler redact --list IMG_1234.HEIC
+noppler redact IMG_1234.HEIC
+noppler redact --style cloak --level strong IMG_1234.HEIC
 # process files
 noppler process -i in.mp4 --mode strip
 noppler process -i in.mp4 --mode destroy --decoy

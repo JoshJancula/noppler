@@ -38,6 +38,7 @@ flowchart TD
 | [`internal/dsp/yamnet`](../internal/dsp/yamnet) | Sound classifier that tells voices from vehicles |
 | [`internal/ffmpeg`](../internal/ffmpeg) | Every ffprobe and ffmpeg call, bundled, on PATH or in Docker |
 | [`internal/scrub`](../internal/scrub) | Removes metadata from photos, video and audio |
+| [`internal/redact`](../internal/redact) | Covers faces in photos: detection, box, blur and cloak, and the recognition check ([faces.md](faces.md)) |
 | [`internal/paths`](../internal/paths) | Config, state and log folders, output names, atomic writes |
 | [`internal/applog`](../internal/applog) | Logging setup, log files, retention and export |
 | [`internal/history`](../internal/history) | Recent desktop runs on disk |
