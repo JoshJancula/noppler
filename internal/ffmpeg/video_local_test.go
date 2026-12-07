@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -43,14 +44,25 @@ func TestLocalVideoRoundTrip(t *testing.T) {
 	}
 	// Sources are made with the encoder this ffmpeg would choose, so the test
 	// runs wherever the build does (VideoToolbox, Media Foundation, SVT-AV1).
+	// NOPPLER_VIDEO_AV1 uses the software fallback throughout, as on Linux.
+	forceAV1 := os.Getenv("NOPPLER_VIDEO_AV1") != ""
 	encArgs := func(depth int) []string {
-		enc, err := c.ChooseEncoder(ctx, VideoInfo{Width: 1920, Height: 1080, FrameRate: "30/1", Depth: depth, BitRate: 8_000_000})
+		info := VideoInfo{Width: 1920, Height: 1080, FrameRate: "30/1", Depth: depth, BitRate: 8_000_000}
+		if forceAV1 {
+			return encoderCandidates(" V..... libsvtav1  SVT-AV1\n", info)[0].Args
+		}
+		enc, err := c.ChooseEncoder(ctx, info)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return enc.Args
 	}
 	sdr, ten := encArgs(8), encArgs(10)
+	// iPhones write HLG in MOV, but MOV can't hold AV1.
+	hdrName := "hdr.mov"
+	if slices.Contains(ten, "libsvtav1") {
+		hdrName = "hdr.mp4"
+	}
 	with := func(enc []string, args ...string) []string { return append(args, enc...) }
 	lavfi := func(size string, rate, seconds int) []string {
 		return []string{"-f", "lavfi", "-i", fmt.Sprintf("testsrc2=size=%s:rate=%d:duration=%d", size, rate, seconds)}
@@ -61,7 +73,7 @@ func TestLocalVideoRoundTrip(t *testing.T) {
 		"sdr-rotated": gen("sdr.mp4", "-display_rotation:v:0", "90", "-i",
 			gen("sdr-flat.mp4", with(sdr, append(lavfi("1920x1080", 30, 5), sine...)...)...), "-c", "copy"),
 		// 10-bit HLG, as an iPhone records by default.
-		"hdr-hlg": gen("hdr.mov", with(ten, append(append(lavfi("1920x1080", 30, 5), sine...),
+		"hdr-hlg": gen(hdrName, with(ten, append(append(lavfi("1920x1080", 30, 5), sine...),
 			"-vf", "setparams=color_primaries=bt2020:color_trc=arib-std-b67:colorspace=bt2020nc")...)...),
 		// Odd size, lossless.
 		"odd-size": gen("odd.mkv", append(lavfi("640x360", 25, 3), "-vf", "scale=641:361", "-c:v", "ffv1", "-pix_fmt", "yuv420p")...),
@@ -134,8 +146,7 @@ func TestLocalVideoRoundTrip(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if os.Getenv("NOPPLER_VIDEO_AV1") != "" {
-				// The software fallback, as on Linux.
+			if forceAV1 {
 				enc = encoderCandidates(" V..... libsvtav1  SVT-AV1\n", info)[0]
 			}
 			out := filepath.Join(work, name+"-out.mp4")
