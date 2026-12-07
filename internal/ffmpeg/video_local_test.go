@@ -108,34 +108,6 @@ func TestLocalVideoRoundTrip(t *testing.T) {
 			t.Errorf("duration %.3f, want %.3f", got.DurationSec, info.DurationSec)
 		}
 	})
-	t.Run("abort", func(t *testing.T) {
-		info, err := c.ProbeVideo(ctx, sources["4k"])
-		if err != nil {
-			t.Fatal(err)
-		}
-		enc, err := c.ChooseEncoder(ctx, info)
-		if err != nil {
-			t.Fatal(err)
-		}
-		w, err := c.EncodeFrames(ctx, filepath.Join(work, "aborted.mp4"), info, enc, EncodeOptions{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		frame := make([]byte, info.FrameSize())
-		for range 5 {
-			if err := w.Write(frame); err != nil {
-				t.Fatal(err)
-			}
-		}
-		start := time.Now()
-		w.Abort()
-		if el := time.Since(start); el > 5*time.Second {
-			t.Errorf("Abort took %v", el)
-		}
-		if w.s.cmd.ProcessState == nil {
-			t.Error("ffmpeg still running after Abort")
-		}
-	})
 	for name, src := range sources {
 		t.Run(name, func(t *testing.T) {
 			info, err := c.ProbeVideo(ctx, src)
@@ -188,6 +160,36 @@ func TestLocalVideoRoundTrip(t *testing.T) {
 			t.Logf("size %d -> %d bytes", fi.Size(), fo.Size())
 		})
 	}
+	// Last: on the macOS CI runners (virtual machines) the encode after a
+	// killed one stalled, which real hardware has not shown.
+	t.Run("abort", func(t *testing.T) {
+		info, err := c.ProbeVideo(ctx, sources["4k"])
+		if err != nil {
+			t.Fatal(err)
+		}
+		enc, err := c.ChooseEncoder(ctx, info)
+		if err != nil {
+			t.Fatal(err)
+		}
+		w, err := c.EncodeFrames(ctx, filepath.Join(work, "aborted.mp4"), info, enc, EncodeOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		frame := make([]byte, info.FrameSize())
+		for range 5 {
+			if err := w.Write(frame); err != nil {
+				t.Fatal(err)
+			}
+		}
+		start := time.Now()
+		w.Abort()
+		if el := time.Since(start); el > 5*time.Second {
+			t.Errorf("Abort took %v", el)
+		}
+		if w.s.cmd.ProcessState == nil {
+			t.Error("ffmpeg still running after Abort")
+		}
+	})
 }
 
 // box is the fixed test box, as fractions of the frame.
@@ -200,7 +202,11 @@ func roundTrip(t *testing.T, c *Client, src, out string, info VideoInfo, enc Vid
 
 func roundTripWith(t *testing.T, c *Client, src, out string, info VideoInfo, enc VideoEncoder, opt EncodeOptions) int {
 	t.Helper()
-	ctx := context.Background()
+	// A stalled encoder is killed, so the failure shows ffmpeg's own error
+	// instead of the test binary timing out with nothing to go on.
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	t.Logf("encoding %dx%d depth %d with %s", info.Width, info.Height, info.Depth, enc.Name)
 	r, err := c.DecodeFrames(ctx, src, info)
 	if err != nil {
 		t.Fatal(err)
@@ -222,7 +228,7 @@ func roundTripWith(t *testing.T, c *Client, src, out string, info VideoInfo, enc
 		}
 		blackBox(buf, info)
 		if err := w.Write(buf); err != nil {
-			t.Fatal(err)
+			t.Fatalf("frame %d: %v", n, err)
 		}
 		n++
 	}
