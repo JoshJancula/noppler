@@ -22,8 +22,10 @@ they were.
 
 **Redacts faces.** Black out or blur the faces in a photo, or cloak them: the
 face still looks like you to friends, but carries a faint pattern meant to
-throw off facial recognition software. Noppler then shows how well a facial
-recognition model can still match each face. See [docs/faces.md](docs/faces.md).
+throw off facial recognition software. In a video, Noppler follows each face
+through the frames and blurs or blacks it out. Noppler then shows how well a
+facial recognition model can still match each face. See
+[docs/faces.md](docs/faces.md).
 
 No tool can promise a recording can't be traced or a face can't be recognised.
 Noppler aims to make both annoyingly difficult.
