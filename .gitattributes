@@ -1,0 +1,2 @@
+# Embedded data read byte for byte; keep LF on every platform.
+internal/places/*.tsv text eol=lf
