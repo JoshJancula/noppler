@@ -1,4 +1,4 @@
-# How Noppler covers faces in photos
+# How Noppler covers faces
 
 Noppler saves a copy of a JPEG, PNG or HEIC photo with faces covered. The copy
 is built from the pixels alone, so it carries none of the source's metadata.
@@ -80,9 +80,28 @@ Matching a face against another photo of the person is how most recognition
 is used, and it is where the cloak does best. Matching against the uncloaked
 original of the same photo is much harder to beat.
 
+## Videos
+
+Noppler finds the faces in every frame and follows each one through the
+video. You review them on a timeline: remove a face, add one the detector
+missed by drawing a box on a few frames (frames in between are filled in),
+and choose blur or black box for each. Faces the detector was unsure of
+start uncovered and are marked for you to check. Cloaking is for photos only.
+
+The saved copy is an MP4 with the faces covered, the sound kept and no
+metadata. An existing file is never replaced. Noppler then checks the saved
+video: whether the test model still recognises each covered face, and
+whether any face is in view with nothing covering it.
+
+If you also want to remove Doppler signals, run Anti-doppler first and
+redact faces in the video it saves. The sound is then encoded only once, and
+the face check looks at the file you share.
+
 ## Known limits
 
-- The detector can miss faces. A face with no box is not covered.
+- The detector can miss faces. A face with no box is not covered. In a video
+  it is most likely to miss a face for a few frames, far away or turned
+  aside, so watch the whole video before you share it.
 - People can be recognised by clothing, tattoos, surroundings, their voice
   in a video, or the people around them. Covering a face hides only the face.
 - A cloak is measured against today's models. Newer or different models may
