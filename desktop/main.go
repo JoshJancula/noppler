@@ -79,6 +79,15 @@ func (dialogs) SavePhoto(ctx context.Context, lang, defaultPath, format string) 
 	})
 }
 
+func (dialogs) SaveVideo(ctx context.Context, lang, defaultPath string) (string, error) {
+	return wr.SaveFileDialog(ctx, wr.SaveDialogOptions{
+		Title:            i18n.T(lang, "dialog.redact.save_video_title", nil),
+		DefaultDirectory: filepath.Dir(defaultPath),
+		DefaultFilename:  filepath.Base(defaultPath),
+		Filters:          []wr.FileFilter{{DisplayName: "MP4", Pattern: "*.mp4"}},
+	})
+}
+
 func (dialogs) OpenPhoto(ctx context.Context, lang string) (string, error) {
 	return wr.OpenFileDialog(ctx, wr.OpenDialogOptions{
 		Title: i18n.T(lang, "dialog.redact.reference_title", nil),
@@ -193,6 +202,7 @@ func main() {
 		},
 		Bind: []interface{}{service},
 	})
+	desktop.Cleanup(service)
 	if err != nil {
 		log.Fatal(err)
 	}

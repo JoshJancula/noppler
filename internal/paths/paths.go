@@ -179,7 +179,15 @@ func WriteNew(dest string, perm os.FileMode, r io.Reader, check func(staged stri
 	if err != nil {
 		return err
 	}
-	if err = link(staged, dest); err == nil || errors.Is(err, fs.ErrExist) {
+	return PlaceNew(staged, dest, perm)
+}
+
+// PlaceNew puts the finished file staged at dest without replacing anything
+// there: fs.ErrExist if dest exists. staged should be in dest's folder, so
+// this is a hard link; elsewhere the file is copied. The caller removes
+// staged.
+func PlaceNew(staged, dest string, perm os.FileMode) error {
+	if err := link(staged, dest); err == nil || errors.Is(err, fs.ErrExist) {
 		return err
 	}
 	return copyNew(staged, dest, perm)

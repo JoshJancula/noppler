@@ -1,0 +1,60 @@
+<div class="rd-views" role="radiogroup" [attr.aria-label]="'redact.view.label' | translate">
+  @for (opt of views; track opt) {
+    <button
+      type="button"
+      class="re-style-chip"
+      role="radio"
+      [attr.aria-checked]="view() === opt"
+      [class.active]="view() === opt"
+      (click)="setView(opt)"
+    >
+      {{ "redact.view." + opt | translate }}
+    </button>
+  }
+</div>
+<div class="rd-images" [class.is-side]="view() === 'side'">
+  <figure class="rd-figure" [hidden]="view() === 'redacted'">
+    <div class="rd-frame" [style.--ar]="aspect()">
+      <video
+        #original
+        class="rd-preview vr-video"
+        [src]="originalUrl()"
+        preload="metadata"
+        playsinline
+        disablepictureinpicture
+        [controls]="view() === 'original'"
+        [muted]="view() === 'side'"
+      ></video>
+    </div>
+    @if (view() === "side") {
+      <figcaption class="rd-caption">{{ "redact.view.original" | translate }}</figcaption>
+    }
+  </figure>
+  <figure class="rd-figure" [hidden]="view() === 'original'">
+    <div class="rd-frame" [style.--ar]="aspect()">
+      <video
+        #saved
+        class="rd-preview vr-video"
+        [src]="savedUrl()"
+        preload="metadata"
+        playsinline
+        disablepictureinpicture
+        controls
+        (play)="follow()"
+        (pause)="follow()"
+        (seeked)="follow()"
+        (timeupdate)="follow()"
+        (ratechange)="follow()"
+        (error)="savedError.set(true)"
+      ></video>
+    </div>
+    @if (view() === "side") {
+      <figcaption class="rd-caption">{{ "redact.view.redacted" | translate }}</figcaption>
+    }
+  </figure>
+</div>
+@if (savedError()) {
+  <p class="re-note" role="status">
+    <span>{{ "video.result_play_error" | translate }}</span>
+  </p>
+}

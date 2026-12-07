@@ -573,6 +573,22 @@
   margin: 0;
 }
 
+.rd-figure[hidden],
+app-video-redact-editor[hidden] {
+  display: none;
+}
+
+.vr-card {
+  display: grid;
+  gap: var(--n-space-3);
+}
+
+// The video result's view chips and players, spaced as the photo result's are.
+.vr {
+  display: grid;
+  gap: var(--n-space-3);
+}
+
 .rd-caption {
   color: var(--n-muted);
   font-size: var(--n-text-xs);
@@ -664,7 +680,8 @@
   background: var(--n-surface);
   font-size: var(--n-text-sm);
 
-  &[data-verdict="uncovered_match"] {
+  &[data-verdict="uncovered_match"],
+  &[data-verdict="match"] {
     border-color: var(--n-danger);
   }
 }
@@ -1082,4 +1099,313 @@
 
 .re-check-stale {
   align-self: center;
+}
+
+// Video review: the player and face list side by side, the timeline below.
+// The player is shorter than the photo stage so its controls stay in view.
+.rv-viewport {
+  height: min(50vh, 40rem);
+  overflow: hidden;
+}
+
+.rv-stage {
+  cursor: default;
+
+  &.is-adding {
+    cursor: crosshair;
+  }
+}
+
+.rv-player {
+  min-width: 0;
+}
+
+.rv-viewport.is-locked {
+  pointer-events: none;
+}
+
+.rv-saved {
+  align-items: center;
+  color: var(--n-fg);
+
+  ion-button {
+    margin: 0;
+  }
+}
+
+.rv-video,
+.rv-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.rv-video {
+  pointer-events: none;
+}
+
+.rv-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--n-space-1);
+  margin-top: var(--n-space-2);
+
+  ion-button {
+    margin: 0;
+  }
+}
+
+.rv-scrub {
+  flex: 1 1 auto;
+  min-width: 0;
+  accent-color: var(--n-accent);
+}
+
+.rv-time {
+  flex: 0 0 auto;
+  color: var(--n-muted);
+  font-size: var(--n-text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.rv-sr {
+  @include visually-hidden;
+}
+
+.rv-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--n-space-2);
+  margin-top: var(--n-space-2);
+
+  ion-button {
+    margin: 0;
+    white-space: nowrap;
+  }
+}
+
+.rv-views {
+  flex: 0 1 auto;
+
+  .re-style-chip {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+}
+
+.rv-detail {
+  display: grid;
+  gap: var(--n-space-3);
+}
+
+.rv-detail-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--n-space-2);
+}
+
+.rv-detail-time {
+  color: var(--n-muted);
+  font-size: var(--n-text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.rv-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--n-space-2);
+
+  ion-button {
+    margin: 0;
+    white-space: nowrap;
+  }
+}
+
+.rv-timeline {
+  max-height: min(18rem, 30vh);
+  overflow: auto;
+  border: var(--n-line) solid var(--n-border);
+  border-radius: var(--n-radius-lg);
+  background: var(--n-well);
+}
+
+.rv-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rv-row {
+  display: grid;
+  grid-template-columns: minmax(9rem, 13rem) minmax(0, 1fr);
+  align-items: stretch;
+  border-bottom: var(--n-line) solid var(--n-border);
+
+  &:last-child {
+    border-bottom: 0;
+  }
+
+  &.is-selected {
+    background: var(--n-selected);
+  }
+
+  &.is-removed .rv-span {
+    opacity: 0.35;
+  }
+}
+
+.rv-row-name {
+  display: flex;
+  align-items: center;
+  gap: var(--n-space-2);
+  min-width: 0;
+  padding: var(--n-space-1) var(--n-space-3);
+  border: 0;
+  background: none;
+  color: var(--n-fg);
+  font: inherit;
+  font-size: var(--n-text-sm);
+  text-align: start;
+  cursor: pointer;
+
+  &:focus-visible {
+    @include focus-ring;
+  }
+}
+
+.rv-row-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rv-lane {
+  position: relative;
+  min-height: 2rem;
+  margin-inline-end: var(--n-space-3);
+  cursor: pointer;
+}
+
+.rv-span {
+  position: absolute;
+  inset-block: 30%;
+  inset-inline-start: var(--rv-from);
+  width: max(var(--rv-len), 0.2rem);
+  border-radius: var(--n-radius-sm);
+  background: var(--n-muted);
+
+  &.is-current {
+    outline: var(--n-line) solid var(--n-fg);
+    outline-offset: 1px;
+  }
+
+  .is-selected & {
+    background: var(--n-accent);
+  }
+
+  .is-review & {
+    background: var(--n-warn-text);
+  }
+}
+
+.rv-head {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: var(--rv-at);
+  width: 0.125rem;
+  background: var(--n-fg);
+  pointer-events: none;
+}
+
+@media (max-width: 900px) {
+  .rv .re-body {
+    grid-template-columns: 1fr;
+  }
+}
+
+.rv-row-fold {
+  display: block;
+}
+
+.rv-fold {
+  display: flex;
+  align-items: center;
+  gap: var(--n-space-2);
+  width: 100%;
+  padding: var(--n-space-2) var(--n-space-3);
+  border: 0;
+  background: none;
+  color: var(--n-muted);
+  font: inherit;
+  font-size: var(--n-text-sm);
+  text-align: start;
+  cursor: pointer;
+
+  &:hover {
+    color: var(--n-fg);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--n-accent);
+    outline-offset: -2px;
+  }
+}
+
+.rv-detail-part {
+  margin: 0;
+  color: var(--n-muted);
+  font-size: var(--n-text-xs);
+}
+
+// The video recognition check, under the saved video.
+.vc {
+  display: block;
+}
+
+.vc-head {
+  margin: var(--n-space-2) 0 0;
+  color: var(--n-muted);
+  font-size: var(--n-text-xs);
+  font-weight: var(--n-weight-semibold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.vc-progress {
+  display: grid;
+  gap: var(--n-space-2);
+  justify-items: center;
+
+  ion-progress-bar {
+    width: 100%;
+  }
+}
+
+.vc-summary {
+  display: flex;
+  gap: var(--n-space-2);
+  align-items: center;
+  margin: 0;
+  font-weight: var(--n-weight-semibold);
+
+  &.is-good {
+    color: var(--n-cool);
+  }
+}
+
+.vc-show {
+  flex: none;
+  align-self: center;
+  margin: 0;
+}
+
+.proc-order-note {
+  margin-top: var(--n-space-2);
+  font-size: var(--n-text-sm);
 }

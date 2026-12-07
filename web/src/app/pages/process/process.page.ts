@@ -1,4 +1,7 @@
 import { NgTemplateOutlet } from "@angular/common";
+import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
+import { NavigationStart, Router } from "@angular/router";
+import { filter } from "rxjs";
 import {
   Component,
   ElementRef,
@@ -7,8 +10,10 @@ import {
   OnInit,
   afterNextRender,
   computed,
+  effect,
   inject,
   signal,
+  untracked,
   viewChild,
 } from "@angular/core";
 import { IonButton, IonIcon, IonLabel, IonModal, IonPopover, IonProgressBar, IonSegment, IonSegmentButton, IonToggle } from "@ionic/angular";
@@ -20,6 +25,7 @@ import {
   HistoryEntry,
   ProgressEvent as PipelineProgress,
   Redaction,
+  VideoRedaction,
   RedactSaved,
   RefCheck,
   RedactStyle,
@@ -32,6 +38,9 @@ import { AudioChartsComponent } from "../../components/audio-charts/audio-charts
 import { CheckState } from "../../components/redact-check/check-model";
 import { RedactCheckComponent } from "../../components/redact-check/redact-check.component";
 import { RedactEditorComponent } from "../../components/redact-editor/redact-editor.component";
+import { SavedVideo, VideoRedactEditorComponent } from "../../components/video-redact-editor/video-redact-editor.component";
+import { VideoCheckComponent } from "../../components/video-check/video-check.component";
+import { VideoResultComponent } from "../../components/video-result/video-result.component";
 import { mediaKind } from "../../components/audio-charts/chart-math";
 import { ApiService } from "../../services/api.service";
 import { PluralPipe } from "../../pipes/plural.pipe";
@@ -51,7 +60,7 @@ const IMAGE_EXT = new Set([
   "avif",
 ]);
 
-type PageView = "form" | "success" | "redact" | "redacted";
+type PageView = "form" | "success" | "redact" | "redact-video" | "video-result" | "redacted";
 
 /** One photo's outcome in a redaction review. */
 export interface RedactResult {
@@ -129,6 +138,9 @@ function roundDistance(m: number): number {
     PluralPipe,
     RedactCheckComponent,
     RedactEditorComponent,
+    VideoRedactEditorComponent,
+    VideoResultComponent,
+    VideoCheckComponent,
     TranslatePipe,
   ],
   templateUrl: "./process.page.html",
@@ -140,8 +152,16 @@ export class ProcessPage implements OnInit, OnDestroy {
   private readonly locale = inject(LocaleService);
   private readonly injector = inject(Injector);
   private readonly redactEditor = viewChild(RedactEditorComponent);
+  private readonly videoEditor = viewChild(VideoRedactEditorComponent);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private unsub: (() => void) | null = null;
+  // The page stays alive behind Settings; a playing video must not keep playing there.
+  private readonly pauseOnLeave = inject(Router)
+    .events.pipe(
+      filter((e) => e instanceof NavigationStart),
+      takeUntilDestroyed(),
+    )
+    .subscribe(() => this.host.nativeElement.querySelectorAll("video").forEach((v) => v.pause()));
 
   readonly view = signal<PageView>("form");
   readonly successKind = signal<SuccessKind>("scrub");
@@ -164,7 +184,10 @@ export class ProcessPage implements OnInit, OnDestroy {
   readonly redact = signal(false);
   /** The style suggested and new boxes start with in the editor. */
   readonly redactStyle = signal<RedactStyle>("box");
-  readonly redactStyles: readonly RedactStyle[] = ["box", "blur", "cloak"];
+  /** The cloak is for photos only. */
+  readonly redactStyles = computed<readonly RedactStyle[]>(() =>
+    this.redactVideo() ? ["box", "blur"] : ["box", "blur", "cloak"],
+  );
   /** The photo open in the redaction editor. */
   readonly redaction = signal<Redaction | null>(null);
   readonly redactOpening = signal(false);
@@ -221,11 +244,34 @@ export class ProcessPage implements OnInit, OnDestroy {
     this.files().length && !this.dopplerAllowed() ? "process.doppler.not_media" : "",
   );
 
-  /** Redaction opens JPEG, PNG, and HEIC photos, one after another. */
+  /** Redaction opens JPEG, PNG, and HEIC photos, one after another, or one video on its own. */
   readonly redactAllowed = computed(() => {
     const fs = this.files();
-    return fs.length > 0 && fs.every((f) => isRedactablePath(f.Input));
+    return (fs.length > 0 && fs.every((f) => isRedactablePath(f.Input))) || this.redactVideo();
   });
+
+  /** The list is a single video, which redaction reviews on its own. */
+  readonly redactVideo = computed(() => {
+    const fs = this.files();
+    return fs.length === 1 && mediaKind(fs[0].Input) === "video";
+  });
+
+  /** Some file in the list is a video, whose faces are best hidden after anti-Doppler. */
+  readonly hasVideo = computed(() => this.files().some((f) => this.isVideo(f.Input)));
+
+  readonly isVideo = (path: string) => mediaKind(path) === "video";
+
+  /** A cloak chosen for photos becomes a blur when the list turns into a video. */
+  private readonly videoStyle = effect(() => {
+    if (this.redactVideo() && this.redactStyle() === "cloak") {
+      untracked(() => this.redactStyle.set("blur"));
+    }
+  });
+
+  /** The video open for review. */
+  readonly videoRedaction = signal<VideoRedaction | null>(null);
+  /** The last save of that video, shown in its result. */
+  readonly videoSaved = signal<SavedVideo | null>(null);
 
   readonly redactBlockedReason = computed(() =>
     this.files().length && !this.redactAllowed() ? "process.redact.not_photo" : "",
@@ -286,9 +332,6 @@ export class ProcessPage implements OnInit, OnDestroy {
   });
 
   readonly runLabelKey = computed(() => {
-    if (this.busy()) {
-      return "process.running";
-    }
     if (this.redact()) {
       return this.redactOpening() ? "redact.opening" : "process.run.redact";
     }
@@ -380,8 +423,8 @@ export class ProcessPage implements OnInit, OnDestroy {
     const on = window.runtime?.EventsOn;
     if (on) {
       this.unsub = on<PipelineProgress>("noppler:progress", (p) => {
-        // The redaction editor shows its own cloak progress.
-        if (p.Stage === "cloak") {
+        // The redaction editors show their own save progress.
+        if (p.Stage === "cloak" || p.Stage === "render" || p.Stage === "check") {
           return;
         }
         const raw = Math.max(0, Math.min(100, Number(p.Percent) || 0));
@@ -389,6 +432,10 @@ export class ProcessPage implements OnInit, OnDestroy {
         // never flash the bar backwards if a late child event slips through.
         const pct = this.busy() ? Math.max(this.progressPercent(), raw) : raw;
         this.progressPercent.set(pct);
+        if (p.Stage === "detect") {
+          this.progress.set(this.translate.instant("video.scanning", { percent: pct }));
+          return;
+        }
         if (p.Stage === "scrub") {
           this.progress.set(
             this.translate.instant("scrub.progress", {
@@ -450,6 +497,63 @@ export class ProcessPage implements OnInit, OnDestroy {
       this.redactResults.update((rs) => [...rs, { name: this.basename(file), outcome: "failed" }]);
       await this.openRedactionAt(pos + 1);
     }
+  }
+
+  /** Finds the faces in the one video in the list, with progress and Cancel, then opens the review. */
+  private async openVideo(): Promise<void> {
+    this.busy.set(true);
+    this.progressPercent.set(0);
+    this.progress.set(this.translate.instant("video.scanning", { percent: 0 }));
+    try {
+      const v = await this.api.backend.OpenVideoRedaction(0);
+      if (v.Cancelled) {
+        return;
+      }
+      this.videoRedaction.set(v);
+      this.view.set("redact-video");
+      afterNextRender(() => this.host.nativeElement.scrollIntoView?.({ block: "start" }), {
+        injector: this.injector,
+      });
+    } catch (e) {
+      await this.feedback.error(e, { operation: "OpenVideoRedaction", tab: "process" });
+    } finally {
+      this.busy.set(false);
+      this.progress.set("");
+      this.progressPercent.set(0);
+    }
+  }
+
+  /** Shows the saved video; the review stays open behind it to go back to. */
+  showVideoResult(saved: SavedVideo): void {
+    this.videoSaved.set(saved);
+    this.view.set("video-result");
+    afterNextRender(() => this.host.nativeElement.scrollIntoView?.({ block: "start" }), {
+      injector: this.injector,
+    });
+  }
+
+  backToVideoReview(): void {
+    this.view.set("redact-video");
+  }
+
+  /** Releases the open video and its review copy. */
+  private releaseVideo(): void {
+    const v = this.videoRedaction();
+    if (v) {
+      void this.api.backend.CloseVideoRedaction(v.SessionID).catch(() => undefined);
+    }
+    this.videoRedaction.set(null);
+    this.videoSaved.set(null);
+  }
+
+  /** Leaves the video review for the form. */
+  closeVideo(): void {
+    this.releaseVideo();
+    this.view.set("form");
+    afterNextRender(
+      () => this.host.nativeElement.querySelector<HTMLElement>('.mode-option[data-action="redact"]')?.focus(),
+      { injector: this.injector },
+    );
   }
 
   /** The editor saved (with the copy) or skipped (null) its photo: open the next, or finish. */
@@ -537,12 +641,16 @@ export class ProcessPage implements OnInit, OnDestroy {
     return this.redactEditor()?.save() ?? Promise.resolve();
   }
 
-  /** Route guard: asks before unsaved boxes are lost. */
-  canLeave(): Promise<boolean> | boolean {
-    return this.view() === "redact" ? (this.redactEditor()?.confirmLeave() ?? true) : true;
+  /** The video review's Save, in the same place. */
+  readonly videoCanSave = computed(() => this.videoEditor()?.canSave() ?? false);
+  readonly videoSaving = computed(() => this.videoEditor()?.saving() ?? false);
+
+  saveVideo(): Promise<void> {
+    return this.videoEditor()?.save() ?? Promise.resolve();
   }
 
   ngOnDestroy(): void {
+    this.releaseVideo();
     this.unsub?.();
   }
 
@@ -740,6 +848,7 @@ export class ProcessPage implements OnInit, OnDestroy {
   }
 
   async processMore(): Promise<void> {
+    this.releaseVideo();
     await this.clearFiles();
     this.redactResults.set([]);
     this.view.set("form");
@@ -784,6 +893,29 @@ export class ProcessPage implements OnInit, OnDestroy {
     });
   }
 
+  /**
+   * Open face redaction on an anti-Doppler output. In this order the sound is
+   * encoded once: redaction keeps the AAC anti-Doppler wrote, while
+   * anti-Doppler after redaction re-encodes sound redaction already had to
+   * convert (Opus, FLAC, PCM).
+   */
+  async hideFacesIn(path: string): Promise<void> {
+    if (this.busy()) {
+      return;
+    }
+    await this.guard("ReuseInput", async () => {
+      await this.api.backend.ReuseInput(path);
+      this.files.set([{ Input: path, Output: "" }]);
+      this.inspect.set(false);
+      this.scrub.set(false);
+      this.doppler.set(false);
+      this.analyze.set(false);
+      this.redact.set(true);
+      this.view.set("form");
+      this.resetResults();
+    });
+  }
+
   canProcessResult(r: ScrubResult): boolean {
     return (
       this.successKind() === "inspect" &&
@@ -818,6 +950,10 @@ export class ProcessPage implements OnInit, OnDestroy {
 
   async run(): Promise<void> {
     if (!this.canRun()) {
+      return;
+    }
+    if (this.redact() && this.redactVideo()) {
+      await this.openVideo();
       return;
     }
     if (this.redact()) {

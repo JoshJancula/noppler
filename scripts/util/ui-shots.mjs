@@ -64,11 +64,22 @@ try {
 const scenario = await import(pathToFileURL(path.resolve(scenarioOpt ?? path.join(here, "ui-shots-default.mjs"))));
 fs.mkdirSync(out, { recursive: true });
 
-const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".png": "image/png", ".ico": "image/x-icon" };
+const types = { ".mp4": "video/mp4", ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".png": "image/png", ".ico": "image/x-icon" };
 const server = http.createServer((req, res) => {
   let p = path.join(appDir, decodeURIComponent(req.url.split("?")[0]));
   if (!fs.existsSync(p) || fs.statSync(p).isDirectory()) p = path.join(appDir, "index.html");
   res.setHeader("content-type", types[path.extname(p)] ?? "application/octet-stream");
+  // Ranges let a scenario's video seek, as the desktop media handler does.
+  const size = fs.statSync(p).size;
+  const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? "");
+  if (range) {
+    const start = range[1] ? Number(range[1]) : size - Number(range[2]);
+    const end = range[1] && range[2] ? Math.min(Number(range[2]), size - 1) : size - 1;
+    res.writeHead(206, { "content-range": `bytes ${start}-${end}/${size}`, "content-length": end - start + 1, "accept-ranges": "bytes" });
+    fs.createReadStream(p, { start, end }).pipe(res);
+    return;
+  }
+  res.setHeader("accept-ranges", "bytes");
   fs.createReadStream(p).pipe(res);
 }).listen(0);
 const baseUrl = `http://localhost:${server.address().port}`;

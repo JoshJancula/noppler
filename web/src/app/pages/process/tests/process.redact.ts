@@ -2,7 +2,7 @@ import { TestBed } from "@angular/core/testing";
 import { provideIonicAngular } from "@ionic/angular";
 import { provideTranslateService } from "@ngx-translate/core";
 import { describe, expect, it, vi } from "vitest";
-import { FileItem, RedactCheck, RedactSaved, Redaction } from "../../../models/bridge";
+import { FileItem, RedactCheck, RedactSaved, Redaction, VideoRedaction } from "../../../models/bridge";
 import { ApiService } from "../../../services/api.service";
 import { FeedbackService } from "../../../services/feedback.service";
 import { ProcessPage, isRedactablePath } from "../process.page";
@@ -24,6 +24,26 @@ function photo(i: number): Redaction {
     Levels: [{ ID: "standard", EstimateSeconds: 20 }],
     FaintBlur: 0.00625,
     SharingEdge: 1080,
+  };
+}
+
+function video(): VideoRedaction {
+  return {
+    Cancelled: false,
+    SessionID: "v1",
+    Name: "clip.mov",
+    Width: 1920,
+    Height: 1080,
+    Frames: 90,
+    FrameRate: 30,
+    DurationSec: 3,
+    PreviewURL: "/media/tok/preview.mp4",
+    PreviewWidth: 1280,
+    PreviewHeight: 720,
+    Tracks: [
+      { Start: 0, Boxes: Array(90).fill([100, 100, 200, 200]).flat(), Sources: Array(90).fill(0), Detections: 90, Review: false, Likely: true, Person: 0 },
+      { Start: 40, Boxes: [10, 10, 30, 30], Sources: [0], Detections: 1, Review: true, Likely: false, Person: 1 },
+    ],
   };
 }
 
@@ -52,6 +72,23 @@ async function setup(files: string[]) {
     RevealPath: vi.fn().mockResolvedValue(undefined),
     ExportRedaction: vi.fn().mockResolvedValue(saved("/a/one_redacted.jpg")),
     CheckRedactionSaved: vi.fn(async () => checkResult()),
+    OpenVideoRedaction: vi.fn(async () => video()),
+    CloseVideoRedaction: vi.fn().mockResolvedValue(undefined),
+    SaveVideoRedaction: vi.fn().mockResolvedValue({ Path: "/a/clip_redacted.mp4", Cancelled: false, PreviewURL: "/media/t2/clip_redacted.mp4" }),
+    Cancel: vi.fn().mockResolvedValue(undefined),
+    ReuseInput: vi.fn().mockResolvedValue(undefined),
+    CheckVideoSaved: vi.fn().mockResolvedValue({
+      Cancelled: false,
+      Faces: [{ Frames: 5, Found: 2, Matches: 1, Similarity: 0.4 }],
+      Visible: [
+        { Start: 30, End: 59, Frame: 45, X: 1, Y: 1, Width: 20, Height: 20, Likely: true },
+        { Start: 70, End: 72, Frame: 71, X: 1, Y: 1, Width: 20, Height: 20, Likely: false },
+      ],
+      Samples: 5,
+      Detector: "YuNet",
+      Recognizer: "SFace",
+      Threshold: 0.364,
+    }),
   };
   const feedback = { error: vi.fn().mockResolvedValue(undefined), confirm: vi.fn().mockResolvedValue(true), success: vi.fn() };
   TestBed.configureTestingModule({
@@ -100,6 +137,123 @@ describe("ProcessPage redaction", () => {
     expect(mixed.option("redact").disabled).toBe(true);
     expect(mixed.option("redact").textContent).toContain("process.redact.not_photo");
     mixed.el.remove();
+
+    TestBed.resetTestingModule();
+    const two = await setup(["/a/a.mov", "/a/b.mp4"]);
+    expect(two.option("redact").disabled).toBe(true);
+    two.el.remove();
+  });
+
+  it("hides the run button while the scan runs, leaving the progress bar and Cancel", async () => {
+    const t = await setup(["/a/clip.mov"]);
+    let finish: (v: VideoRedaction) => void = () => undefined;
+    t.backend.OpenVideoRedaction.mockReturnValueOnce(new Promise<VideoRedaction>((r) => (finish = r)));
+    t.option("redact").click();
+    await t.settle();
+    const runButton = () => t.el.querySelector(".action-bar-center ion-button[color=primary]");
+    expect(runButton()).not.toBeNull();
+    const running = t.page.run();
+    await t.settle();
+    expect(t.page.busy()).toBe(true);
+    expect(runButton()).toBeNull();
+    expect(t.el.querySelector(".sc-progress .sc-progress-cancel")).not.toBeNull();
+    finish({ ...video(), Cancelled: true });
+    await running;
+    await t.settle();
+    expect(runButton()).not.toBeNull();
+    t.el.remove();
+  });
+
+  it("reviews one video on its own: scans it, then opens the review, offering box and blur", async () => {
+    const t = await setup(["/a/clip.mov"]);
+    t.page.redactStyle.set("cloak");
+    expect(t.option("redact").disabled).toBe(false);
+    t.option("redact").click();
+    await t.settle();
+    expect(t.page.redactStyles()).toEqual(["box", "blur"]);
+    expect(t.page.redactStyle()).toBe("blur");
+    await t.page.run();
+    await t.settle();
+    expect(t.backend.OpenVideoRedaction).toHaveBeenCalledWith(0);
+    expect(t.backend.OpenRedaction).not.toHaveBeenCalled();
+    const editor = t.el.querySelector("app-video-redact-editor");
+    expect(editor).not.toBeNull();
+    expect(editor!.querySelectorAll(".rv-row").length).toBe(2);
+    // The unsure track starts off as a possible face, folded away at the end of the list.
+    expect(editor!.querySelectorAll(".rv-row.is-removed").length).toBe(0);
+    expect(editor!.textContent).toContain("video.possible_off");
+    editor!.querySelector<HTMLElement>(".rv-fold")!.click();
+    await t.settle();
+    expect(editor!.querySelectorAll(".rv-row.is-removed").length).toBe(1);
+    expect(t.page.busy()).toBe(false);
+
+    t.el.querySelector<HTMLElement>(".rv .re-back")!.click();
+    await vi.waitFor(() => expect(t.el.querySelector("app-video-redact-editor")).toBeNull());
+    expect(t.feedback.confirm).toHaveBeenCalled();
+    expect(t.backend.CloseVideoRedaction).toHaveBeenCalledWith("v1");
+    expect(t.page.view()).toBe("form");
+    t.el.remove();
+  });
+
+  it("saves the reviewed faces from the header, shows the saved video, goes back, then leaves without asking", async () => {
+    const t = await setup(["/a/clip.mov"]);
+    t.option("redact").click();
+    await t.settle();
+    await t.page.run();
+    await t.settle();
+    const save = t.el.querySelector<HTMLElement>(".process-redact-save")!;
+    expect(save.textContent).toContain("video.save");
+    save.click();
+    await vi.waitFor(() => expect(t.el.querySelector("app-video-result")).not.toBeNull());
+    expect(t.page.view()).toBe("video-result");
+    const players = [...t.el.querySelectorAll<HTMLVideoElement>("app-video-result video")].map((p) => p.getAttribute("src"));
+    expect(players).toEqual(["/media/tok/preview.mp4", "/media/t2/clip_redacted.mp4"]);
+    expect(t.el.querySelector("app-video-result")!.closest("section")!.textContent).toContain("clip_redacted.mp4");
+    // The check runs on its own: one hidden face still recognised, one face left in view, one possible folded away.
+    await vi.waitFor(() => expect(t.el.querySelector(".vc .rc-list")).not.toBeNull());
+    expect(t.backend.CheckVideoSaved).toHaveBeenCalledWith("/a/clip_redacted.mp4");
+    const check = t.el.querySelector(".vc")!;
+    expect(check.querySelectorAll('.rc-row[data-verdict="match"]').length).toBe(2);
+    expect(check.textContent).toContain("video.check.recognised");
+    expect(check.textContent).toContain("video.check.fix_box");
+    expect(check.textContent).toContain("video.check.possible");
+    expect(check.querySelectorAll('.rc-row[data-verdict="unsure"]').length).toBe(0);
+    const savedPlayer = t.el.querySelectorAll<HTMLVideoElement>("app-video-result video")[1];
+    [...check.querySelectorAll<HTMLElement>("ion-button")].find((b) => b.textContent?.includes("video.check.show"))!.click();
+    expect(savedPlayer.currentTime).toBeCloseTo(45.5 / 30, 3);
+    // The review stays open, hidden, with its session.
+    expect(t.el.querySelector("app-video-redact-editor")!.hasAttribute("hidden")).toBe(true);
+    expect(t.backend.CloseVideoRedaction).not.toHaveBeenCalled();
+    [...t.el.querySelectorAll<HTMLElement>(".sc-results-actions ion-button")].find((b) => b.textContent?.includes("video.back_to_review"))!.click();
+    await t.settle();
+    expect(t.page.view()).toBe("redact-video");
+    expect(t.el.querySelector(".rv-saved")).not.toBeNull();
+    // The possible face starts off, so only the likely one is saved.
+    expect(t.backend.SaveVideoRedaction).toHaveBeenCalledWith("v1", [{ Track: 0, Keys: [], Start: 0, End: 89, Style: "box" }]);
+    t.feedback.confirm.mockClear();
+    t.el.querySelector<HTMLElement>(".rv .re-back")!.click();
+    await vi.waitFor(() => expect(t.el.querySelector("app-video-redact-editor")).toBeNull());
+    expect(t.feedback.confirm).not.toHaveBeenCalled();
+    expect(t.backend.CloseVideoRedaction).toHaveBeenCalledWith("v1");
+    t.el.remove();
+  });
+
+  it("stays on the form when the scan is cancelled, and reports a failed one", async () => {
+    const t = await setup(["/a/clip.mov"]);
+    t.option("redact").click();
+    await t.settle();
+    t.backend.OpenVideoRedaction.mockResolvedValueOnce({ ...video(), Cancelled: true });
+    await t.page.run();
+    await t.settle();
+    expect(t.page.view()).toBe("form");
+    expect(t.feedback.error).not.toHaveBeenCalled();
+    t.backend.OpenVideoRedaction.mockRejectedValueOnce(new Error("no ffmpeg"));
+    await t.page.run();
+    await t.settle();
+    expect(t.page.view()).toBe("form");
+    expect(t.feedback.error).toHaveBeenCalledTimes(1);
+    expect(t.page.busy()).toBe(false);
+    t.el.remove();
   });
 
   it("steps through each photo, skips one that cannot be opened, and returns focus to the action", async () => {
@@ -129,7 +283,6 @@ describe("ProcessPage redaction", () => {
     await vi.waitFor(() => expect(t.el.querySelector("app-redact-editor")).toBeNull());
     await t.settle();
     expect(t.backend.CloseRedaction).toHaveBeenCalled();
-    expect(await t.page.canLeave()).toBe(true);
 
     // The results show each photo: the saved copy's preview, then skipped and failed.
     expect(t.page.view()).toBe("redacted");
@@ -276,5 +429,39 @@ describe("ProcessPage redaction", () => {
     expect(t.el.querySelector(".rc-status")).not.toBeNull();
     expect(t.el.querySelector(".rd-preview")).not.toBeNull();
     t.el.remove();
+  });
+
+  it("suggests anti-Doppler before redacting faces in a video, and opens redaction on its output", async () => {
+    const t = await setup(["/a/clip.mov"]);
+    t.option("redact").click();
+    await t.settle();
+    expect(t.el.textContent).toContain("video.order.faces_note");
+    t.option("doppler").click();
+    await t.settle();
+    expect(t.el.textContent).toContain("video.order.doppler_note");
+    expect(t.el.textContent).not.toContain("video.order.faces_note");
+    t.el.remove();
+
+    TestBed.resetTestingModule();
+    const photos = await setup(["/a/one.jpg"]);
+    photos.option("redact").click();
+    await photos.settle();
+    expect(photos.el.textContent).not.toContain("video.order.faces_note");
+    photos.el.remove();
+
+    TestBed.resetTestingModule();
+    const audio = await setup(["/a/talk.wav"]);
+    audio.option("doppler").click();
+    await audio.settle();
+    expect(audio.el.textContent).not.toContain("video.order.doppler_note");
+    await audio.page.hideFacesIn("/a/clip_noppler.mov");
+    await audio.settle();
+    expect(audio.backend.ReuseInput).toHaveBeenCalledWith("/a/clip_noppler.mov");
+    expect(audio.page.files()).toEqual([{ Input: "/a/clip_noppler.mov", Output: "" }]);
+    expect(audio.page.redact()).toBe(true);
+    expect(audio.page.doppler()).toBe(false);
+    expect(audio.page.view()).toBe("form");
+    expect(audio.el.textContent).toContain("video.order.faces_note");
+    audio.el.remove();
   });
 });

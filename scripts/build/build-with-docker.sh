@@ -114,6 +114,14 @@ if [[ "$install_binary" == true ]]; then
       app_dir="${NOPPLER_APP_INSTALL_DIR:-$HOME/Applications}"
       mkdir -p "$app_dir"
       /usr/bin/ditto ./bin/noppler.app "$app_dir/noppler.app"
+      # ditto merges, so an ffmpeg bundled by an earlier install would stay;
+      # replace it with the local build when there is one.
+      if [[ -x build/ffmpeg/ffmpeg && -x build/ffmpeg/ffprobe ]]; then
+        res="$app_dir/noppler.app/Contents/Resources"
+        cp build/ffmpeg/ffmpeg build/ffmpeg/ffprobe "$res/"
+        rm -rf "$res/licenses"
+        cp -R build/ffmpeg/licenses "$res/licenses"
+      fi
       codesign --force --sign - "$app_dir/noppler.app" >/dev/null 2>&1 || true
       touch "$app_dir/noppler.app"
       lsregister=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister

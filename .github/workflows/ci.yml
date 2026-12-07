@@ -89,6 +89,6 @@ jobs:
           {"goos": "darwin", "goarch": "amd64", "runner": "macos-15-intel"},
           {"goos": "linux", "goarch": "amd64", "runner": "ubuntu-22.04"},
           {"goos": "linux", "goarch": "arm64", "runner": "ubuntu-22.04-arm"},
-          {"goos": "windows", "goarch": "amd64", "runner": "windows-2022", "msystem": "MINGW64", "msys": "mingw-w64-x86_64-gcc mingw-w64-x86_64-pkgconf"},
-          {"goos": "windows", "goarch": "arm64", "runner": "windows-11-arm", "msystem": "CLANGARM64", "msys": "mingw-w64-clang-aarch64-clang mingw-w64-clang-aarch64-pkgconf"}
+          {"goos": "windows", "goarch": "amd64", "runner": "windows-2022", "msystem": "MINGW64", "msys": "mingw-w64-x86_64-gcc mingw-w64-x86_64-pkgconf mingw-w64-x86_64-cmake mingw-w64-x86_64-nasm mingw-w64-x86_64-meson mingw-w64-x86_64-ninja"},
+          {"goos": "windows", "goarch": "arm64", "runner": "windows-11-arm", "msystem": "CLANGARM64", "msys": "mingw-w64-clang-aarch64-clang mingw-w64-clang-aarch64-pkgconf mingw-w64-clang-aarch64-cmake mingw-w64-clang-aarch64-meson mingw-w64-clang-aarch64-ninja"}
         ]
