@@ -18,8 +18,7 @@ find.
 **Scrubs metadata.** Your photos, videos and audio files often carry the GPS position,
 the device that recorded them and when. Noppler shows you what a file reveals
 and removes it without re-encoding, so the picture and sound stay exactly as
-they were. It handles JPEG, PNG, WebP and HEIC photos as well as video and
-audio.
+they were. 
 
 **Redacts faces.** Black out or blur the faces in a photo, or cloak them: the
 face still looks like you to friends, but carries a faint pattern meant to
@@ -71,9 +70,7 @@ To build from source instead, see [CONTRIBUTING.md](CONTRIBUTING.md).
 ## Use
 
 **Desktop:** open Noppler from your Applications folder, applications menu or Start
-menu, or run `noppler ui` from your terminal. It opens in your system language
-if it is one of English, Deutsch, Español, Français, Polski, Português (Brasil),
-Русский or Українська, and you can switch in Settings. The CLI is in English.
+menu, or run `noppler ui` from your terminal.
 
 **CLI:**
 
@@ -102,7 +99,7 @@ noppler logs export -o ./noppler-logs.zip
 noppler --help
 ```
 
-## Modes
+## Doppler Proccessing Modes
 
 - **strip** keeps only the speech band (300-3400 Hz), then removes steady
   tones and Doppler passes inside it. Speech stays clear but sounds like a
@@ -115,9 +112,6 @@ noppler --help
   and uses noise everywhere else. All sound closer to the
   original than strip.
 - `--decoy` (both modes) adds quiet, plausible but false passes.
-
-Video is never re-encoded. Processing and scrub both drop container metadata,
-data tracks and per-frame camera data in the video stream.
 
 Run `noppler analyze` on the original and the output to compare. Finding
 nothing means these checks found nothing, not that no cue is left. See

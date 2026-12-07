@@ -74,6 +74,9 @@ way, rewrite it.
   what any app does, reassure, or market. A feature blurb says what the
   feature does and what it is for, nothing else. If a reader would think
   "obviously", the sentence goes.
+- Never list the languages the app supports, in docs, commit messages, PR
+  titles or release notes. Say "i18n" or "translations" if it must be
+  mentioned at all.
 - Use the term people actually say, not a coined or hyphenated variant:
   "facial recognition software", not "face-recognition software". When
   unsure, write the phrase a non-technical person would type into a search
