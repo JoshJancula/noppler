@@ -1168,3 +1168,128 @@ ion-popover::part(backdrop) {
   color: var(--n-fg);
   font-weight: 600;
 }
+
+.sc-rows dd:has(.sc-inline-action) {
+  flex-direction: column;
+  gap: 2px;
+}
+
+// The small actions under a location value: Look up exact address, Show map.
+.sc-inline-action {
+  height: 1.4em;
+  margin: 0;
+  font-family: var(--n-font-sans);
+  --padding-top: 0;
+  --padding-bottom: 0;
+  --padding-start: 0;
+  --padding-end: 0;
+}
+
+.sc-address-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--n-space-1) var(--n-space-4);
+  margin-top: var(--n-space-1);
+}
+
+.sc-map {
+  display: grid;
+  gap: var(--n-space-2);
+}
+
+.sc-map-frame {
+  position: relative;
+  overflow: hidden;
+  border: var(--n-line) solid var(--n-border);
+  border-radius: var(--n-radius-md);
+  background: var(--n-surface-sunken);
+}
+
+.sc-map-canvas {
+  height: min(16rem, 32vh);
+}
+
+.sc-map-status {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--n-space-2);
+  margin: 0;
+  padding: var(--n-space-4);
+  color: var(--n-muted);
+  font-size: var(--n-text-sm);
+  text-align: center;
+
+  p {
+    margin: 0;
+  }
+}
+
+.sc-map[data-status="failed"] .sc-map-canvas {
+  visibility: hidden;
+}
+
+.sc-map-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--n-space-2);
+
+  ion-button {
+    margin: 0;
+  }
+}
+
+.sc-map-note {
+  margin: 0;
+  color: var(--n-muted);
+  font-size: var(--n-text-xs);
+  line-height: var(--n-leading-snug);
+}
+
+.sc-map .maplibregl-ctrl-attrib,
+.sc-map .maplibregl-ctrl-attrib.maplibregl-compact {
+  background: color-mix(in srgb, var(--n-surface) 85%, transparent);
+  color: var(--n-muted);
+}
+
+.sc-map .maplibregl-ctrl-attrib a {
+  color: inherit;
+}
+
+.sc-place {
+  font-family: var(--n-font-sans);
+}
+
+.sc-place-note {
+  margin: 0;
+  color: var(--n-muted);
+  font-size: var(--n-text-xs);
+  line-height: var(--n-leading-snug);
+}
+
+.sc-address {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  font-family: var(--n-font-sans);
+}
+
+.sc-address-lines {
+  display: grid;
+  font-style: normal;
+}
+
+.sc-address-note {
+  color: var(--n-muted);
+  font-size: var(--n-text-xs);
+  line-height: var(--n-leading-snug);
+}
+
+.sc-address-failed {
+  color: var(--n-danger);
+}

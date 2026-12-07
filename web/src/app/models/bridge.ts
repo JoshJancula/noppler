@@ -28,6 +28,30 @@ export interface HistoryEntry {
 export interface ScrubItem {
   Label: string;
   Value: string;
+  /** Decimal degrees, south and west negative, for a location Value that names a position. */
+  Lat?: number;
+  Lon?: number;
+  /** The town nearest Lat and Lon, looked up offline. */
+  Place?: NearestPlace;
+}
+
+/** The nearest address OpenStreetMap knows to a position, as envelope lines; Found is false when there is none. */
+export interface AddressResult {
+  Found: boolean;
+  Lines: string[];
+}
+
+/**
+ * A populated place near a position: Region is the state or province, and may
+ * be empty; Km is the distance to its centre; Within is true when the position
+ * is likely inside the place.
+ */
+export interface NearestPlace {
+  Name: string;
+  Region: string;
+  Country: string;
+  Km: number;
+  Within: boolean;
 }
 
 export interface ScrubGroup {
@@ -508,6 +532,10 @@ export interface Bridge {
   ClearHistory: () => Promise<void>;
   DeleteHistory: (id: string) => Promise<void>;
   RevealPath: (path: string) => Promise<void>;
+  /** Sends the position to Photon and returns the nearest address. Call only when the user asks. */
+  LookupAddress: (lat: number, lon: number) => Promise<AddressResult>;
+  /** Opens OpenStreetMap in the system browser with a marker at the position. */
+  OpenMap: (lat: number, lon: number) => Promise<void>;
   ReuseInput: (path: string) => Promise<void>;
   ExportLogs: () => Promise<string>;
   ReadLogs: () => Promise<string>;

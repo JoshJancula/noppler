@@ -1,0 +1,31 @@
+@let s = state();
+@if (s.kind === "found") {
+  <address class="sc-address-lines">
+    @for (l of s.lines; track $index) {
+      <span>{{ l }}</span>
+    }
+  </address>
+  <span class="sc-address-note">{{ "scrub.address.credit" | translate }}</span>
+} @else if (s.kind === "none") {
+  <span class="sc-address-note" role="status">{{ "scrub.address.none" | translate }}</span>
+} @else if (s.kind === "failed") {
+  <span class="sc-address-note sc-address-failed" role="alert">{{ s.message }}</span>
+}
+<div class="sc-address-actions">
+  @if (s.kind === "idle" || s.kind === "failed") {
+    <ion-button type="button" fill="clear" size="small" color="tertiary" class="sc-inline-action" (click)="lookup()">
+      <ion-icon slot="start" name="home-outline" aria-hidden="true"></ion-icon>
+      {{ (s.kind === "idle" ? "scrub.address.lookup" : "scrub.address.retry") | translate }}
+    </ion-button>
+  } @else if (s.kind === "loading") {
+    <span class="sc-address-note" role="status">{{ "scrub.address.loading" | translate }}</span>
+  }
+  <ng-content />
+</div>
+@if (s.kind === "idle" && mapClosed()) {
+  <span class="sc-address-note">{{ "scrub.address.disclosure_map" | translate }}</span>
+} @else if (s.kind === "idle") {
+  <span class="sc-address-note">{{ "scrub.address.disclosure" | translate }}</span>
+} @else if (mapClosed()) {
+  <span class="sc-address-note">{{ "scrub.map.before" | translate }}</span>
+}

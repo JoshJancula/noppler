@@ -1,0 +1,23 @@
+<div class="sc-map-frame">
+  <div #canvas class="sc-map-canvas" (click)="keepInApp($event)" [attr.aria-label]="'scrub.map.label' | translate" role="region"></div>
+  @if (status() === "loading") {
+    <p class="sc-map-status" role="status">{{ "scrub.map.loading" | translate }}</p>
+  } @else if (status() === "failed") {
+    <div class="sc-map-status sc-map-failed" role="alert">
+      <p>{{ "scrub.map.failed" | translate }}</p>
+      <ion-button type="button" fill="outline" size="small" (click)="openInBrowser()">
+        <ion-icon slot="start" name="open-outline" aria-hidden="true"></ion-icon>
+        {{ "scrub.map.open_browser" | translate }}
+      </ion-button>
+    </div>
+  }
+</div>
+<div class="sc-map-foot">
+  <p class="sc-map-note">{{ "scrub.map.note" | translate }}</p>
+  @if (status() !== "failed") {
+    <ion-button type="button" fill="clear" size="small" color="medium" (click)="openInBrowser()">
+      <ion-icon slot="start" name="open-outline" aria-hidden="true"></ion-icon>
+      {{ "scrub.map.open_browser" | translate }}
+    </ion-button>
+  }
+</div>

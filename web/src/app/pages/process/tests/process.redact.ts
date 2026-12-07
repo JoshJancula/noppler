@@ -7,6 +7,23 @@ import { ApiService } from "../../../services/api.service";
 import { FeedbackService } from "../../../services/feedback.service";
 import { ProcessPage, isRedactablePath } from "../process.page";
 
+// The map's own tests cover MapLibre; here it only has to load quietly.
+vi.mock("maplibre-gl", () => ({
+  Map: class {
+    on() { return this; }
+    once() { return this; }
+    addControl() {}
+    touchZoomRotate = { disableRotation() {} };
+    loaded() { return false; }
+    jumpTo() {}
+    setStyle() {}
+    remove() {}
+  },
+  NavigationControl: class {},
+  Marker: class { setLngLat() { return this; } addTo() { return this; } },
+  setWorkerUrl() {},
+}));
+
 function photo(i: number): Redaction {
   return {
     SessionID: `s${i}`,
@@ -77,6 +94,17 @@ async function setup(files: string[]) {
     SaveVideoRedaction: vi.fn().mockResolvedValue({ Path: "/a/clip_redacted.mp4", Cancelled: false, PreviewURL: "/media/t2/clip_redacted.mp4" }),
     Cancel: vi.fn().mockResolvedValue(undefined),
     ReuseInput: vi.fn().mockResolvedValue(undefined),
+    Run: vi.fn().mockResolvedValue({
+      Output: "", DidDoppler: false, DidScrub: false, InspectOnly: true,
+      ScrubResults: [{
+        Input: "/a/one.jpg", Output: "", Format: "jpeg", HasLocation: true, Verified: false,
+        Groups: [{ Category: "location", Items: [
+          { Label: "GPS", Value: "48.858400 N, 2.294500 E", Lat: 48.8584, Lon: 2.2945, Place: { Name: "Paris", Region: "Île-de-France", Country: "France", Km: 4.3, Within: true } },
+          { Label: "location", Value: "33.856800 S, 151.215300 E", Place: { Name: "Sydney", Region: "", Country: "Australia", Km: 3.24, Within: false } },
+          { Label: "XMP city", Value: "Paris" },
+        ] }],
+      }],
+    }),
     CheckVideoSaved: vi.fn().mockResolvedValue({
       Cancelled: false,
       Faces: [{ Frames: 5, Found: 2, Matches: 1, Similarity: 0.4 }],
@@ -463,5 +491,47 @@ describe("ProcessPage redaction", () => {
     expect(audio.page.view()).toBe("form");
     expect(audio.el.textContent).toContain("video.order.faces_note");
     audio.el.remove();
+  });
+
+  it("shows a map for a location only when asked, one at a time, and closes it with its card", async () => {
+    const t = await setup(["/a/one.jpg"]);
+    t.option("inspect").click();
+    await t.settle();
+    await t.page.run();
+    await t.settle();
+    const toggles = () => [...t.el.querySelectorAll<HTMLElement>(".sc-map-toggle")];
+    // Nearest places show by default, with no request: close, and over a kilometre away.
+    const lines = [...t.el.querySelectorAll(".sc-place")].map((e) => e.textContent);
+    expect(lines.length).toBe(2);
+    expect(t.page.placeLine({ Name: "Paris", Region: "Île-de-France", Country: "France", Km: 4.3, Within: true })).toBe("scrub.place.near");
+    expect(t.page.placeLine({ Name: "Sydney", Region: "", Country: "Australia", Km: 3.24, Within: false })).toBe("scrub.place.near_km");
+    expect(t.el.querySelectorAll(".sc-place-note").length).toBe(1);
+    // Structured coords and text the app can read both get a map; a place name does not.
+    expect(toggles().length).toBe(2);
+    expect(t.el.querySelector("app-scrub-map")).toBeNull();
+    toggles()[0].click();
+    await t.settle();
+    expect(t.el.querySelectorAll("app-scrub-map").length).toBe(1);
+    expect(t.page.shownMap()?.coord).toEqual({ lat: 48.8584, lon: 2.2945 });
+    expect(toggles()[0].textContent).toContain("scrub.map.hide");
+    expect(toggles()[0].querySelector("ion-icon")).toBeNull();
+    // Each location with a position offers the address lookup, which sends nothing until clicked.
+    expect(t.el.querySelectorAll("app-address-lookup").length).toBe(2);
+    toggles()[1].click();
+    await t.settle();
+    expect(t.el.querySelectorAll("app-scrub-map").length).toBe(1);
+    expect(t.page.shownMap()?.coord).toEqual({ lat: -33.8568, lon: 151.2153 });
+    toggles()[1].click();
+    await t.settle();
+    expect(t.el.querySelector("app-scrub-map")).toBeNull();
+    toggles()[0].click();
+    await t.settle();
+    t.page.toggleCard("/a/one.jpg");
+    await t.settle();
+    expect(t.page.shownMap()).toBeNull();
+    t.page.toggleCard("/a/one.jpg");
+    await t.settle();
+    expect(t.el.querySelector("app-scrub-map")).toBeNull();
+    t.el.remove();
   });
 });

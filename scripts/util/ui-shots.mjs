@@ -10,10 +10,15 @@
 //                      ui-shots-default.mjs
 //   --themes a,b       default light,dark
 //   --widths 880,...   default 880,1100,1440,1920
+//   --browser <name>   chromium (default) or webkit, the engine the macOS
+//                      desktop app uses
+//   --csp <policy>     send this Content-Security-Policy, for example the
+//                      desktop app's (desktop.ContentSecurityPolicy)
 //
 // Needs playwright-core (Apache-2.0, no dependencies). It is not a web/
 // dependency: set PLAYWRIGHT_DIR to a directory whose node_modules holds it, or
-// install it somewhere outside the repo. Set CHROME to use a specific browser.
+// install it somewhere outside the repo. Set CHROME to use a specific browser
+// and CHROME_ARGS to pass it flags.
 //
 // Viewports use real window heights, so a dialog taller than the window is cut
 // off in the shot, as it is for users. `shot(name)` captures the viewport and
@@ -38,6 +43,8 @@ const appOpt = flag("--app");
 const scenarioOpt = flag("--scenario");
 const themes = (flag("--themes") ?? "light,dark").split(",");
 const widths = (flag("--widths") ?? "880,1100,1440,1920").split(",").map(Number);
+const csp = flag("--csp");
+const browserName = flag("--browser") ?? "chromium";
 const out = path.resolve(args[0] ?? path.join(root, "local/ui-shots"));
 const heights = { 880: 640, 1100: 760, 1440: 900, 1920: 1080 };
 
@@ -52,10 +59,10 @@ if (!fs.existsSync(path.join(appDir, "index.html"))) {
   process.exit(2);
 }
 
-let chromium;
+let engine;
 try {
   const modules = process.env.PLAYWRIGHT_DIR ?? path.join(root, "web");
-  ({ chromium } = createRequire(modules + "/")("playwright-core"));
+  engine = createRequire(modules + "/")("playwright-core")[browserName];
 } catch {
   console.error("playwright-core not found. Set PLAYWRIGHT_DIR to a directory whose node_modules contains it.");
   process.exit(2);
@@ -64,11 +71,12 @@ try {
 const scenario = await import(pathToFileURL(path.resolve(scenarioOpt ?? path.join(here, "ui-shots-default.mjs"))));
 fs.mkdirSync(out, { recursive: true });
 
-const types = { ".mp4": "video/mp4", ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".png": "image/png", ".ico": "image/x-icon" };
+const types = { ".mp4": "video/mp4", ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".json": "application/json", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".png": "image/png", ".ico": "image/x-icon" };
 const server = http.createServer((req, res) => {
   let p = path.join(appDir, decodeURIComponent(req.url.split("?")[0]));
   if (!fs.existsSync(p) || fs.statSync(p).isDirectory()) p = path.join(appDir, "index.html");
   res.setHeader("content-type", types[path.extname(p)] ?? "application/octet-stream");
+  if (csp) res.setHeader("content-security-policy", csp);
   // Ranges let a scenario's video seek, as the desktop media handler does.
   const size = fs.statSync(p).size;
   const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? "");
@@ -94,7 +102,16 @@ const overflow = (selector) =>
     return bad ? [`${el.tagName.toLowerCase()}.${[...el.classList].join(".")} ${Math.round(r.width)}x${Math.round(r.height)} at ${Math.round(r.left)},${Math.round(r.top)} in ${innerWidth}x${innerHeight}`] : [];
   });
 
-const browser = await chromium.launch({ executablePath: process.env.CHROME || undefined });
+// CHROME_ARGS adds browser flags, for example --use-angle=metal so WebGL
+// (the location map) renders on the GPU instead of slowly in software.
+if (!engine) {
+  console.error(`Unknown --browser ${browserName}; use chromium or webkit.`);
+  process.exit(2);
+}
+const browser = await engine.launch({
+  executablePath: (browserName === "chromium" && process.env.CHROME) || undefined,
+  args: (process.env.CHROME_ARGS ?? "").split(" ").filter(Boolean),
+});
 let warnings = 0;
 for (const theme of themes) {
   for (const w of widths) {

@@ -765,9 +765,38 @@
                           } @else {
                             <span class="sc-empty">{{ "scrub.no_value" | translate }}</span>
                           }
+                          @if (it.Place; as p) {
+                            <span class="sc-place">{{ placeLine(p) }}</span>
+                          }
+                          @if (g.Category === "location" && coordsOf(it); as c) {
+                            <app-address-lookup [coord]="c" [mapClosed]="!isMapShown(r.Input, it.Label)">
+                              <ion-button
+                                type="button"
+                                fill="clear"
+                                size="small"
+                                class="sc-inline-action sc-map-toggle"
+                                [color]="isMapShown(r.Input, it.Label) ? 'danger' : 'tertiary'"
+                                [attr.aria-expanded]="isMapShown(r.Input, it.Label)"
+                                (click)="toggleMap(r.Input, it)"
+                              >
+                                @if (!isMapShown(r.Input, it.Label)) {
+                                  <ion-icon slot="start" name="map-outline" aria-hidden="true"></ion-icon>
+                                }
+                                {{ (isMapShown(r.Input, it.Label) ? "scrub.map.hide" : "scrub.map.show") | translate }}
+                              </ion-button>
+                            </app-address-lookup>
+                          }
                         </dd>
                       }
                     </dl>
+                    @if (g.Category === "location" && hasPlace(g.Items)) {
+                      <p class="sc-place-note">{{ "scrub.place.note" | translate }}</p>
+                    }
+                    @if (g.Category === "location" && shownMap(); as m) {
+                      @if (m.input === r.Input) {
+                        <app-scrub-map [coord]="m.coord" />
+                      }
+                    }
                   </section>
                 }
                 @if (!reportScrubbed(r)) {
