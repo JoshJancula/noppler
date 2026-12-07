@@ -38,7 +38,9 @@ flowchart TD
 | [`internal/dsp/yamnet`](../internal/dsp/yamnet) | Sound classifier that tells voices from vehicles |
 | [`internal/ffmpeg`](../internal/ffmpeg) | Every ffprobe and ffmpeg call, bundled, on PATH or in Docker |
 | [`internal/scrub`](../internal/scrub) | Removes metadata from photos, video and audio |
-| [`internal/redact`](../internal/redact) | Covers faces in photos: detection, box, blur and cloak, and the recognition check ([faces.md](faces.md)) |
+| [`internal/redact`](../internal/redact) | Covers faces in photos and videos: detection, tracking, box, blur and cloak, and the recognition check ([faces.md](faces.md)) |
+| [`internal/places`](../internal/places) | Names the town nearest a GPS position, offline, from embedded GeoNames data |
+| [`internal/geocode`](../internal/geocode) | Looks up the street address at a position online (Photon), only when the user asks |
 | [`internal/paths`](../internal/paths) | Config, state and log folders, output names, atomic writes |
 | [`internal/applog`](../internal/applog) | Logging setup, log files, retention and export |
 | [`internal/history`](../internal/history) | Recent desktop runs on disk |
