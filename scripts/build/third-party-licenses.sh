@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Write the licenses of everything compiled into this platform's release
 # binaries: Go's standard library, the Go modules the CLI and desktop app link,
-# the YAMNet and YuNet weights and the web UI's npm packages. ffmpeg's licenses
-# ship separately in licenses/.
+# the model weights, GeoNames place names and the web UI's npm packages.
+# ffmpeg's licenses ship separately in licenses/.
 #
 #   scripts/build/third-party-licenses.sh <out-file>
 #
-# Needs the web UI built first (make frontend), which writes the npm licenses.
+# Needs the web UI built first (make frontend), which writes the npm licenses
+# and installs web/node_modules.
 set -euo pipefail
 [[ $# -eq 1 ]] || { echo "usage: $0 <out-file>" >&2; exit 2; }
 out=$1
@@ -56,7 +57,13 @@ modules() {
   cat internal/redact/sface/LICENSE
   section "MobileFaceNet face recognition weights, used by the cloak (internal/redact/mbf)"
   cat internal/redact/mbf/NOTICE
+  section "GeoNames place names (internal/places)"
+  cat internal/places/NOTICE
   section "Web UI npm packages"
   cat "$npm_licenses"
+  # maplibre-gl ships its dependencies compiled into its own files, so the
+  # Angular build above lists only maplibre-gl itself.
+  section "npm packages compiled into maplibre-gl"
+  node scripts/build/prebundled-npm-licenses.mjs maplibre-gl
 } >"$out"
 echo "Wrote $out"

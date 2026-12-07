@@ -32,12 +32,16 @@ type Finding struct {
 	// Value is the human-readable content, shown only when the user reveals it.
 	// It must never be logged. Empty means present but not displayable.
 	Value string `json:"value,omitempty"`
+	// Coord is the position a location Value names, when it can be read
+	// reliably.
+	Coord *Coord `json:"coord,omitempty"`
 }
 
 // Item is one labelled finding for display.
 type Item struct {
 	Label string
 	Value string
+	Coord *Coord
 }
 
 // Group is the findings of one category, in display order.
@@ -57,7 +61,7 @@ func Grouped(fs []Finding) []Group {
 			continue
 		}
 		seen[key] = true
-		by[f.Category] = append(by[f.Category], Item{Label: f.Detail, Value: f.Value})
+		by[f.Category] = append(by[f.Category], Item{Label: f.Detail, Value: f.Value, Coord: f.Coord})
 	}
 	var out []Group
 	for _, c := range []Category{CatLocation, CatDevice, CatTime, CatOther} {
@@ -130,7 +134,7 @@ func xmpFindings(container string, packet []byte) []Finding {
 	fs := []Finding{{Container: container, Category: CatOther, Detail: "XMP packet"}}
 	if lat, lon := xmpValue(packet, "exif:GPSLatitude"), xmpValue(packet, "exif:GPSLongitude"); lat != "" || lon != "" {
 		v := strings.Trim(lat+", "+lon, ", ")
-		fs = append(fs, Finding{Container: container, Category: CatLocation, Detail: "XMP GPS", Value: v})
+		fs = append(fs, Finding{Container: container, Category: CatLocation, Detail: "XMP GPS", Value: v, Coord: xmpCoord(lat, lon)})
 	}
 	checks := []struct {
 		prop   string

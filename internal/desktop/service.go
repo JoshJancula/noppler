@@ -25,6 +25,7 @@ import (
 	"github.com/JoshJancula/noppler/internal/i18n"
 	"github.com/JoshJancula/noppler/internal/paths"
 	"github.com/JoshJancula/noppler/internal/pipeline"
+	"github.com/JoshJancula/noppler/internal/places"
 	"github.com/JoshJancula/noppler/internal/scrub"
 )
 
@@ -59,7 +60,9 @@ type Dependencies struct {
 	Version  string
 	Getenv   func(string) string
 	OpenPath func(string) error
-	History  *history.Store
+	// OpenURL opens an https URL in the system browser.
+	OpenURL func(string) error
+	History *history.Store
 }
 
 type fileItem struct {
@@ -93,6 +96,8 @@ type Service struct {
 	// renderVideo writes a redacted video; nil uses renderVideo.
 	renderVideo    videoRenderer
 	recogniseVideo videoChecker
+	// addresses looks up street addresses online; nil until first used.
+	addresses addressLooker
 	// savedRedactions are the copies this session wrote, by path, so the
 	// recognition check can be asked for only those.
 	savedRedactions map[string]savedRedaction
@@ -110,6 +115,9 @@ func New(deps Dependencies) *Service {
 	}
 	if deps.OpenPath == nil {
 		deps.OpenPath = openPath
+	}
+	if deps.OpenURL == nil {
+		deps.OpenURL = openPath
 	}
 	hist := deps.History
 	if hist == nil {
@@ -721,6 +729,23 @@ func openPath(path string) error {
 type ScrubItem struct {
 	Label string
 	Value string
+	// Lat and Lon, in decimal degrees (south and west negative), are set for
+	// a location Value that names a position. Never logged.
+	Lat *float64 `json:",omitempty"`
+	Lon *float64 `json:",omitempty"`
+	// Place is the town nearest Lat, Lon, looked up offline. Never logged.
+	Place *PlaceDTO `json:",omitempty"`
+}
+
+// PlaceDTO is the populated place nearest a position: its name, state or
+// province (may be empty), country, and how far its centre is, in km.
+// Within is true when the position is likely inside the place.
+type PlaceDTO struct {
+	Name    string
+	Region  string
+	Country string
+	Km      float64
+	Within  bool
 }
 
 // ScrubGroup lists metadata items of one category that were found.
@@ -788,7 +813,18 @@ func scrubToDTO(in string, res scrub.Result, err error) ScrubResultDTO {
 	for _, g := range scrub.Grouped(res.Found) {
 		sg := ScrubGroup{Category: string(g.Category)}
 		for _, it := range g.Items {
-			sg.Items = append(sg.Items, ScrubItem{Label: it.Label, Value: it.Value})
+			item := ScrubItem{Label: it.Label, Value: it.Value}
+			c := it.Coord
+			if c == nil && g.Category == scrub.CatLocation {
+				c = scrub.ParseGPS(it.Value)
+			}
+			if c != nil {
+				item.Lat, item.Lon = &c.Lat, &c.Lon
+				if p, ok := places.Nearest(c.Lat, c.Lon); ok {
+					item.Place = &PlaceDTO{Name: p.Name, Region: p.Region, Country: p.Country, Km: p.Km, Within: p.Within}
+				}
+			}
+			sg.Items = append(sg.Items, item)
 		}
 		dto.Groups = append(dto.Groups, sg)
 	}

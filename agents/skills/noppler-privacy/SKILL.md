@@ -36,6 +36,13 @@ globs:
 - Temp work dirs are private, rooted, and cleaned up after success or failure
   when safe.
 - Log export is user-triggered. Do not phone home diagnostics.
+- Only two features use the network, and each only after the user clicks
+  for it: the location map (tiles for the area around the position, from
+  the map tile host) and "Look up exact address" (the exact position, sent
+  from Go by `internal/geocode` to Photon, with a disclosure shown before
+  the click). The nearest town shown by default comes from embedded data
+  (`internal/places`) and sends nothing. Never prefetch, never send a
+  position anywhere else, and never log coordinates, places or addresses.
 
 ## Escalate
 

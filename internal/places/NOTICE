@@ -1,0 +1,17 @@
+places.tsv.gz and countries.tsv are derived from the GeoNames geographical
+database (https://www.geonames.org/), licensed under the Creative Commons
+Attribution 4.0 License (https://creativecommons.org/licenses/by/4.0/).
+The data is provided "as is" without warranty or any representation of
+accuracy, timeliness or completeness.
+
+Source files (https://download.geonames.org/export/dump/, downloaded
+2026-12-07):
+- cities500.zip, sha256 16f8d6af2fc976d7a3f0de3deeb0864d2d26c0a3cfe7ab4349d1230c32981965
+- admin1CodesASCII.txt, sha256 2e4867f5397acb056ea26377601b57af37cb4c81399770225018e9e439e91ad3
+- countryInfo.txt, sha256 79f8f59ea01cbb40438bf1856dd6c2ff201f03f8fc72d0530b2646aaf603ef04
+
+Changes made to the original work (gen.go in this directory): kept only
+populated places that are towns or cities, dropped city sections and
+districts named after their city ("Paris 16 Passy"), and kept each place's
+name, position rounded to four decimal places, country, first-level
+division name and population. Country names come from countryInfo.txt.

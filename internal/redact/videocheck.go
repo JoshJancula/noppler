@@ -30,7 +30,7 @@ type CoverCheck struct {
 	Similarity float32
 	// Thumbnail is a small JPEG of the face in the original; nil when none
 	// was made.
-	Thumbnail []byte
+	Thumbnail  []byte
 	thumbScore float32
 }
 

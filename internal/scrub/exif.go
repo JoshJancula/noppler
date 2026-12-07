@@ -78,8 +78,9 @@ func parseExif(tiff []byte) exifInfo {
 		n := int(bo.Uint16(tiff[off:]))
 		if gps {
 			if n > 0 {
+				v, c := gpsValue(tiff, bo, off, n)
 				info.findings = append(info.findings, Finding{
-					Container: "exif", Category: CatLocation, Detail: "GPS", Value: gpsValue(tiff, bo, off, n),
+					Container: "exif", Category: CatLocation, Detail: "GPS", Value: v, Coord: c,
 				})
 			}
 			return
@@ -218,8 +219,9 @@ func dms(v []float64) (float64, bool) {
 	return v[0] + v[1]/60 + v[2]/3600, true
 }
 
-// gpsValue renders the GPS IFD at off as "37.774900 N, 122.419400 W, 10 m".
-func gpsValue(tiff []byte, bo binary.ByteOrder, off, n int) string {
+// gpsValue renders the GPS IFD at off as "37.774900 N, 122.419400 W, 10 m",
+// with the position it names.
+func gpsValue(tiff []byte, bo binary.ByteOrder, off, n int) (string, *Coord) {
 	var latRef, lonRef string
 	var lat, lon, alt float64
 	var haveLat, haveLon, haveAlt, below bool
@@ -254,16 +256,18 @@ func gpsValue(tiff []byte, bo binary.ByteOrder, off, n int) string {
 		}
 	}
 	if !haveLat || !haveLon {
-		return ""
+		return "", nil
 	}
-	out := fmt.Sprintf("%.6f %s, %.6f %s", lat, hemi(latRef, "N"), lon, hemi(lonRef, "E"))
+	ns, ew := hemi(latRef, "N"), hemi(lonRef, "E")
+	out := fmt.Sprintf("%.6f %s, %.6f %s", lat, ns, lon, ew)
+	coord := newCoord(signed(lat, ns), signed(lon, ew))
 	if haveAlt {
 		if below {
 			alt = -alt
 		}
 		out += fmt.Sprintf(", %.0f m", alt)
 	}
-	return out
+	return out, coord
 }
 
 func hemi(ref, def string) string {

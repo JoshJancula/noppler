@@ -8,6 +8,7 @@ import (
 	"image/color"
 	"image/jpeg"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -434,10 +435,11 @@ func gpsTIFF() []byte {
 func TestExifValuesAreExtracted(t *testing.T) {
 	info := parseExif(gpsTIFF())
 	var gps, mk string
+	var coord *Coord
 	for _, f := range info.findings {
 		switch f.Detail {
 		case "GPS":
-			gps = f.Value
+			gps, coord = f.Value, f.Coord
 		case "camera make":
 			mk = f.Value
 		}
@@ -448,13 +450,19 @@ func TestExifValuesAreExtracted(t *testing.T) {
 	if mk != "Cam" {
 		t.Fatalf("make %q", mk)
 	}
+	if coord == nil || math.Abs(coord.Lat-37.7749) > 1e-6 || math.Abs(coord.Lon+122.4194) > 1e-6 {
+		t.Fatalf("coord %+v", coord)
+	}
+	if g := Grouped(info.findings); g[0].Category != CatLocation || g[0].Items[0].Coord != coord {
+		t.Errorf("Grouped dropped the coord: %+v", g[0])
+	}
 }
 
 func TestFormatISO6709AndGroups(t *testing.T) {
-	if got := formatISO6709("+37.7749-122.4194+010.000/"); got != "37.774900 N, 122.419400 W, 10 m" {
-		t.Fatal(got)
+	if got, c := formatISO6709("+37.7749-122.4194+010.000/"); got != "37.774900 N, 122.419400 W, 10 m" || c == nil || c.Lat != 37.7749 || c.Lon != -122.4194 {
+		t.Fatal(got, c)
 	}
-	if got := formatISO6709("not coordinates"); got != "not coordinates" {
+	if got, _ := formatISO6709("not coordinates"); got != "not coordinates" {
 		t.Fatal(got)
 	}
 	g := Grouped([]Finding{

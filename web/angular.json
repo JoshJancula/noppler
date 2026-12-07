@@ -15,12 +15,17 @@
             "browser": "src/main.ts",
             "index": "src/index.html",
             "tsConfig": "tsconfig.app.json",
-            "styles": ["src/global.scss"],
+            "styles": ["src/global.scss", "node_modules/maplibre-gl/dist/maplibre-gl.css"],
             "assets": [
               {
                 "glob": "**/*",
                 "input": "src/assets",
                 "output": "assets"
+              },
+              {
+                "glob": "maplibre-gl-worker.mjs",
+                "input": "node_modules/maplibre-gl/dist",
+                "output": "maplibre"
               }
             ],
             "outputPath": "../desktop/assets/build",

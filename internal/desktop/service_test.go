@@ -350,3 +350,37 @@ func newTestService(t *testing.T, deps Dependencies) *Service {
 	deps.History = history.New(filepath.Join(t.TempDir(), "history.json"))
 	return New(deps)
 }
+
+func TestScrubToDTOCoords(t *testing.T) {
+	dto := scrubToDTO("/a/p.jpg", scrub.Result{Found: []scrub.Finding{
+		{Container: "exif", Category: scrub.CatLocation, Detail: "GPS", Value: "1.000000 N, 2.000000 E", Coord: &scrub.Coord{Lat: 1, Lon: 2}},
+		{Container: "tag", Category: scrub.CatLocation, Detail: "location", Value: "33.856800 S, 151.215300 E"},
+		{Container: "tag", Category: scrub.CatLocation, Detail: "place", Value: "Sydney"},
+		{Container: "exif", Category: scrub.CatDevice, Detail: "camera model", Value: "1.000000 N, 2.000000 E"},
+	}}, nil)
+	got := map[string]ScrubItem{}
+	for _, g := range dto.Groups {
+		for _, it := range g.Items {
+			got[it.Label] = it
+		}
+	}
+	if it := got["GPS"]; it.Lat == nil || *it.Lat != 1 || *it.Lon != 2 {
+		t.Errorf("structured coord: %+v", it)
+	}
+	if it := got["location"]; it.Lat == nil || *it.Lat != -33.8568 || *it.Lon != 151.2153 {
+		t.Errorf("coord parsed from the value: %+v", it)
+	}
+	if p := got["location"].Place; p == nil || p.Name != "Sydney" || p.Country != "Australia" {
+		t.Errorf("nearest place: %+v", p)
+	}
+	if got["GPS"].Place != nil {
+		t.Errorf("a place for 1 N, 2 E, in the sea: %+v", got["GPS"].Place)
+	}
+	if got["place"].Lat != nil || got["camera model"].Lat != nil {
+		t.Error("coords on an item that is not a position")
+	}
+	b, _ := json.Marshal(got["place"])
+	if strings.Contains(string(b), "Lat") {
+		t.Errorf("empty coords serialised: %s", b)
+	}
+}

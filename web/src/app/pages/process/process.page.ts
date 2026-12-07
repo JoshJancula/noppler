@@ -32,6 +32,8 @@ import {
   RunRequest,
   RunResult,
   ScrubGroup,
+  NearestPlace,
+  ScrubItem,
   ScrubResult,
 } from "../../models/bridge";
 import { AudioChartsComponent } from "../../components/audio-charts/audio-charts.component";
@@ -41,6 +43,9 @@ import { RedactEditorComponent } from "../../components/redact-editor/redact-edi
 import { SavedVideo, VideoRedactEditorComponent } from "../../components/video-redact-editor/video-redact-editor.component";
 import { VideoCheckComponent } from "../../components/video-check/video-check.component";
 import { VideoResultComponent } from "../../components/video-result/video-result.component";
+import { Coord, resolveCoords } from "../../components/scrub-map/gps";
+import { ScrubMapComponent } from "../../components/scrub-map/scrub-map.component";
+import { AddressLookupComponent } from "../../components/address-lookup/address-lookup.component";
 import { mediaKind } from "../../components/audio-charts/chart-math";
 import { ApiService } from "../../services/api.service";
 import { PluralPipe } from "../../pipes/plural.pipe";
@@ -142,6 +147,8 @@ function roundDistance(m: number): number {
     VideoResultComponent,
     VideoCheckComponent,
     TranslatePipe,
+    ScrubMapComponent,
+    AddressLookupComponent,
   ],
   templateUrl: "./process.page.html",
 })
@@ -941,6 +948,7 @@ export class ProcessPage implements OnInit, OnDestroy {
 
   /** Clears the shown results, expanded cards and sections, and progress. */
   private resetResults(): void {
+    this.shownMap.set(null);
     this.scrubResults.set([]);
     this.primaryOutput.set("");
     this.revealed.set(new Set());
@@ -1414,6 +1422,38 @@ export class ProcessPage implements OnInit, OnDestroy {
     return !!r.Output && !r.Error;
   }
 
+  /**
+   * The one location shown on a map. Maps load tiles from the network, so
+   * one opens only when asked for and closes with its card.
+   */
+  readonly shownMap = signal<{ input: string; label: string; coord: Coord } | null>(null);
+
+  readonly coordsOf = resolveCoords;
+
+  /** "Near Indianapolis, Indiana, United States", or how far away when the position is outside the town. */
+  placeLine(p: NearestPlace): string {
+    const place = [p.Name, p.Region, p.Country].filter(Boolean).join(", ");
+    if (p.Within) {
+      return this.translate.instant("scrub.place.near", { place });
+    }
+    const km = this.fixed(p.Km, p.Km < 10 ? 1 : 0);
+    return this.translate.instant("scrub.place.near_km", { place, km });
+  }
+
+  hasPlace(items: ScrubItem[]): boolean {
+    return items.some((it) => !!it.Place);
+  }
+
+  isMapShown(input: string, label: string): boolean {
+    const m = this.shownMap();
+    return !!m && m.input === input && m.label === label;
+  }
+
+  toggleMap(input: string, item: ScrubItem): void {
+    const coord = resolveCoords(item);
+    this.shownMap.set(this.isMapShown(input, item.Label) || !coord ? null : { input, label: item.Label, coord });
+  }
+
   isOpen(path: string): boolean {
     return this.revealed().has(path);
   }
@@ -1422,6 +1462,8 @@ export class ProcessPage implements OnInit, OnDestroy {
     const next = new Set(this.revealed());
     if (!next.delete(path)) {
       next.add(path);
+    } else if (this.shownMap()?.input === path) {
+      this.shownMap.set(null);
     }
     this.revealed.set(next);
   }

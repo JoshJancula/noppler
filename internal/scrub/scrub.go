@@ -275,7 +275,7 @@ func mediaFindings(m ffmpeg.MediaMeta, timedKeys []string, timedValues map[strin
 					if strings.EqualFold(fs[i].Detail, key) && fs[i].Value == "" {
 						cat := classifyMediaKey(k)
 						if cat == CatLocation {
-							val = formatISO6709(val)
+							val, fs[i].Coord = formatISO6709(val)
 						}
 						fs[i].Value = cleanText([]byte(val))
 						break
@@ -286,10 +286,11 @@ func mediaFindings(m ffmpeg.MediaMeta, timedKeys []string, timedValues map[strin
 		}
 		seen[k] = true
 		cat := classifyMediaKey(k)
+		var coord *Coord
 		if cat == CatLocation {
-			val = formatISO6709(val)
+			val, coord = formatISO6709(val)
 		}
-		fs = append(fs, Finding{Container: container, Category: cat, Detail: key, Value: cleanText([]byte(val))})
+		fs = append(fs, Finding{Container: container, Category: cat, Detail: key, Value: cleanText([]byte(val)), Coord: coord})
 	}
 	for k, v := range m.FormatTags {
 		add("tag", k, v)
@@ -386,18 +387,19 @@ func writeAtomic(dest string, replace bool, r io.Reader) (string, error) {
 
 var iso6709 = regexp.MustCompile(`^([+-]\d+(?:\.\d+)?)([+-]\d+(?:\.\d+)?)([+-]\d+(?:\.\d+)?)?/?$`)
 
-// formatISO6709 turns "+37.7749-122.4194+010.000/" into "37.774900 N, 122.419400 W, 10 m".
-// Other strings are returned unchanged.
-func formatISO6709(v string) string {
+// formatISO6709 turns "+37.7749-122.4194+010.000/" into "37.774900 N, 122.419400 W, 10 m",
+// with the position it names. Other strings are returned unchanged, without one.
+func formatISO6709(v string) (string, *Coord) {
 	m := iso6709.FindStringSubmatch(strings.TrimSpace(v))
 	if m == nil {
-		return v
+		return v, nil
 	}
 	lat, err1 := strconv.ParseFloat(m[1], 64)
 	lon, err2 := strconv.ParseFloat(m[2], 64)
 	if err1 != nil || err2 != nil {
-		return v
+		return v, nil
 	}
+	coord := newCoord(lat, lon)
 	ns, ew := "N", "E"
 	if lat < 0 {
 		ns, lat = "S", -lat
@@ -411,5 +413,5 @@ func formatISO6709(v string) string {
 			out += fmt.Sprintf(", %.0f m", alt)
 		}
 	}
-	return out
+	return out, coord
 }
