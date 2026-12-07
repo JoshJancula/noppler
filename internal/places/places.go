@@ -70,7 +70,8 @@ var (
 func load() *index {
 	once.Do(func() {
 		x := &index{cells: map[int][]int32{}, countries: map[string]string{}}
-		for _, l := range strings.Split(countriesTSV, "\n") {
+		for l := range strings.Lines(countriesTSV) {
+			l = strings.TrimRight(l, "\r\n")
 			if cc, name, ok := strings.Cut(l, "\t"); ok {
 				x.countries[cc] = name
 			}
