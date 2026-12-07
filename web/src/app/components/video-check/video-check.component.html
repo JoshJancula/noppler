@@ -1,0 +1,118 @@
+<section class="rc" [attr.aria-busy]="status() === 'running'">
+  <h3 class="rc-title">{{ "redact.check.title" | translate }}</h3>
+  @switch (status()) {
+    @case ("running") {
+      @let p = percent();
+      @let label = p === null ? ("video.check.running" | translate) : ("video.check.progress" | translate: { percent: p });
+      <div class="vc-progress" role="status" aria-live="polite">
+        <ion-progress-bar
+          [type]="p === null ? 'indeterminate' : 'determinate'"
+          [value]="(p ?? 0) / 100"
+          [attr.aria-valuenow]="p"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          [attr.aria-label]="label"
+        ></ion-progress-bar>
+        <p class="rc-status">{{ label }}</p>
+        <ion-button type="button" fill="clear" color="danger" size="small" (click)="cancel()">
+          <ion-icon slot="start" name="close-outline" aria-hidden="true"></ion-icon>
+          {{ "process.cancel" | translate }}
+        </ion-button>
+      </div>
+    }
+    @case ("failed") {
+      <p class="rc-status">{{ "redact.check.failed" | translate }}</p>
+      <ion-button type="button" fill="clear" size="small" color="tertiary" (click)="run()">{{ "redact.check.again" | translate }}</ion-button>
+    }
+    @case ("cancelled") {
+      <p class="rc-status">{{ "video.check.stopped" | translate }}</p>
+      <ion-button type="button" fill="clear" size="small" color="tertiary" (click)="run()">{{ "redact.check.action" | translate }}</ion-button>
+    }
+    @default {
+      @if (check(); as c) {
+        @if (allClear()) {
+          <p class="vc-summary is-good" role="status">
+            <ion-icon name="checkmark-circle-outline" aria-hidden="true"></ion-icon>
+            {{ "video.check.all_clear" | translate }}
+          </p>
+        }
+
+        @if (people().length) {
+          <h4 class="vc-head">{{ "video.check.hidden" | translate }}</h4>
+          <ul class="rc-list">
+            @for (f of people(); track f.n) {
+              <li class="rc-row" [attr.data-verdict]="f.matches ? 'match' : 'ok'">
+                @if (f.thumbnail) {
+                  <img class="rc-thumb" [src]="'data:image/jpeg;base64,' + f.thumbnail" alt="" />
+                }
+                <div class="rc-body">
+                  <p class="rc-head">
+                    {{ (f.added ? "video.check.face_added" : "video.check.face") | translate: { n: f.n, style: ("redact.check.applied." + f.style | translate) } }}
+                  </p>
+                  @if (!f.frames) {
+                    <p class="rc-line">{{ "video.check.not_located" | translate }}</p>
+                  } @else if (f.matches) {
+                    <p class="rc-line">{{ "video.check.recognised" | translate: { matches: f.matches, frames: f.frames, percent: pct(f.similarity) } }}</p>
+                    <p class="rc-warn">{{ (f.style === "blur" ? "video.check.fix_blur" : "video.check.fix_box") | translate }}</p>
+                  } @else {
+                    <p class="rc-line">{{ "video.check.not_recognised" | plural: f.frames }}</p>
+                  }
+                </div>
+              </li>
+            }
+          </ul>
+        }
+
+        <h4 class="vc-head">{{ "video.check.visible" | translate }}</h4>
+        @if (visible().length) {
+          <ul class="rc-list">
+            @for (v of shownVisible(); track $index) {
+              <ng-container *ngTemplateOutlet="visibleRow; context: { $implicit: v }" />
+            }
+          </ul>
+          @if (visible().length > shownVisible().length) {
+            <ion-button type="button" fill="clear" size="small" color="tertiary" (click)="showAll.set(true)">
+              {{ "video.check.more" | plural: visible().length - shownVisible().length }}
+            </ion-button>
+          }
+          <p class="rc-warn">{{ "video.check.visible_fix" | translate }}</p>
+        } @else {
+          <p class="rc-line">{{ "video.check.visible_none" | translate }}</p>
+        }
+        @if (possible().length) {
+          <button type="button" class="rv-fold" [attr.aria-expanded]="showPossible()" (click)="showPossible.set(!showPossible())">
+            <ion-icon [name]="showPossible() ? 'chevron-down-outline' : 'chevron-forward-outline'" aria-hidden="true"></ion-icon>
+            {{ "video.check.possible" | plural: possible().length }}
+          </button>
+          @if (showPossible()) {
+            <ul class="rc-list">
+              @for (v of possible(); track $index) {
+                <ng-container *ngTemplateOutlet="visibleRow; context: { $implicit: v }" />
+              }
+            </ul>
+          }
+        }
+
+        <p class="rc-note">
+          {{ "redact.check.footnote" | translate: { detector: c.Detector, recognizer: c.Recognizer, threshold: pct(c.Threshold) } }}
+        </p>
+      }
+    }
+  }
+</section>
+
+<ng-template #visibleRow let-v>
+  <li class="rc-row" [attr.data-verdict]="v.Likely ? 'match' : 'unsure'">
+    @if (v.Thumbnail) {
+      <img class="rc-thumb" [src]="'data:image/jpeg;base64,' + v.Thumbnail" alt="" />
+    }
+    <div class="rc-body">
+      <p class="rc-head">{{ span(v) }}</p>
+      <p class="rc-line">{{ (v.Likely ? "video.check.visible_line" : "video.check.possible_line") | translate }}</p>
+    </div>
+    <ion-button type="button" fill="clear" size="small" color="tertiary" class="vc-show" (click)="show.emit(v.Frame)">
+      <ion-icon slot="start" name="eye-outline" aria-hidden="true"></ion-icon>
+      {{ "video.check.show" | translate }}
+    </ion-button>
+  </li>
+</ng-template>

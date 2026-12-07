@@ -110,11 +110,17 @@
   grid-template-rows: auto 1fr;
 }
 
+// Theme on the left; language flush with the right edge, under the version
+// and in line with the log actions.
 .settings-prefs {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr) minmax(0, 16rem);
   gap: var(--n-space-5) var(--n-space-6);
   align-items: start;
+
+  @media (max-width: 40rem) {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .settings-prefs .section {
@@ -129,7 +135,6 @@
 
 .settings-prefs .select-input {
   width: 100%;
-  max-width: 18rem;
 }
 
 .settings-logs {

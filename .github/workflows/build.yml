@@ -54,7 +54,13 @@ jobs:
 
       - name: Install Linux desktop libraries
         if: matrix.goos == 'linux'
-        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev pkg-config
+        run: sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev pkg-config nasm meson ninja-build
+
+      # For the ffmpeg build: SVT-AV1 uses cmake, dav1d meson and ninja, and
+      # their x86 assembly nasm.
+      - name: Install ffmpeg build tools (macOS)
+        if: matrix.goos == 'darwin'
+        run: brew install meson ninja nasm
 
       - name: Set up MSYS2 for the ffmpeg build
         if: matrix.goos == 'windows'
@@ -81,6 +87,11 @@ jobs:
         if: steps.ffmpeg-cache.outputs.cache-hit != 'true' && matrix.goos == 'windows'
         shell: msys2 {0}
         run: bash scripts/build/build-ffmpeg.sh build/ffmpeg build/ffmpeg-sources
+
+      # Decodes generated clips, draws a box and re-encodes them with this
+      # platform's encoder (VideoToolbox, Media Foundation, or SVT-AV1).
+      - name: Test video re-encoding with the built ffmpeg
+        run: NOPPLER_VIDEO_FFMPEG_DIR=build/ffmpeg go test -run TestLocalVideoRoundTrip -v -count=1 ./internal/ffmpeg
 
       - name: Build the web UI
         run: |

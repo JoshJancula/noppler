@@ -139,7 +139,10 @@ archives for every platform the release ships.
 ffmpeg and its codec libraries are pinned, with checksums, in
 [`build-ffmpeg.sh`](scripts/build/build-ffmpeg.sh). The build is LGPL only
 and fails if configure reports another license. Changing the script rebuilds
-ffmpeg in CI; otherwise the cached build is reused. To build the release
+ffmpeg in CI; otherwise the cached build is reused. Building it needs cmake,
+meson, ninja and, on x86, nasm. Video is re-encoded with the operating
+system's H.264 and HEVC encoder (VideoToolbox, Media Foundation), or with
+SVT-AV1 where there is none. To build the release
 archives for your own platform with
 [`package-release.sh`](scripts/build/package-release.sh):
 

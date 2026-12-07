@@ -246,6 +246,16 @@ var benignMediaTags = map[string]bool{
 	"handler_name": true, "vendor_id": true, "language": true, "duration": true,
 }
 
+// MediaLeftovers names the metadata a scrub would report in m: what is left
+// besides structural muxer tags. Empty means clean.
+func MediaLeftovers(m ffmpeg.MediaMeta) []string {
+	var names []string
+	for _, f := range mediaFindings(m, nil, nil) {
+		names = append(names, f.Detail)
+	}
+	return names
+}
+
 func mediaFindings(m ffmpeg.MediaMeta, timedKeys []string, timedValues map[string]string) []Finding {
 	var fs []Finding
 	seen := map[string]bool{}

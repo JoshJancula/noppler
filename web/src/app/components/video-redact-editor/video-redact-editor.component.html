@@ -1,0 +1,326 @@
+<header class="re-head">
+  <div class="re-lead">
+    <ion-button type="button" fill="clear" color="medium" class="re-back" (click)="leave()">
+      <ion-icon slot="start" name="arrow-back-outline" aria-hidden="true"></ion-icon>
+      {{ "redact.back" | translate }}
+    </ion-button>
+    <div class="re-title">
+      <h2 class="re-name" id="rv-title" [attr.title]="video().Name">{{ video().Name }}</h2>
+    </div>
+  </div>
+  <div class="re-tools" role="toolbar" [attr.aria-labelledby]="'rv-title'">
+    <ion-button
+      type="button"
+      fill="clear"
+      color="medium"
+      [disabled]="!canUndo()"
+      [attr.aria-label]="'redact.undo' | translate"
+      [attr.title]="'redact.undo' | translate"
+      (click)="undo()"
+    >
+      <ion-icon slot="icon-only" name="arrow-undo-outline" aria-hidden="true"></ion-icon>
+    </ion-button>
+    <ion-button
+      type="button"
+      fill="clear"
+      color="medium"
+      [disabled]="!canRedo()"
+      [attr.aria-label]="'redact.redo' | translate"
+      [attr.title]="'redact.redo' | translate"
+      (click)="redo()"
+    >
+      <ion-icon slot="icon-only" name="arrow-redo-outline" aria-hidden="true"></ion-icon>
+    </ion-button>
+  </div>
+</header>
+
+@if (savedPath()) {
+  <div class="re-note rv-saved" role="status">
+    <ion-icon name="checkmark-circle-outline" aria-hidden="true"></ion-icon>
+    <span>{{ "redact.saved" | translate: { file: savedName() } }}</span>
+    <ion-button type="button" fill="clear" size="small" (click)="reveal()">
+      <ion-icon slot="start" name="folder-open-outline" aria-hidden="true"></ion-icon>
+      {{ "history.reveal" | translate }}
+    </ion-button>
+  </div>
+}
+
+<div class="re-notes">
+  <p class="re-note re-note-warn" role="note">
+    <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon>
+    <span>{{ "video.reminder" | translate }}</span>
+  </p>
+  <p class="re-note" role="status">
+    <ion-icon name="information-circle-outline" aria-hidden="true"></ion-icon>
+    <span>
+      {{ (found() ? "video.found" : "video.found_none") | plural: found() }}
+      @if (toCheck()) {
+        {{ "video.to_check" | plural: toCheck() }}
+      }
+    </span>
+  </p>
+  @if (possibleOff()) {
+    <p class="re-note" role="status">
+      <ion-icon name="eye-off-outline" aria-hidden="true"></ion-icon>
+      <span>{{ "video.possible_off" | plural: possibleOff() }}</span>
+    </p>
+  }
+</div>
+
+<div class="re-body">
+  <div class="rv-player">
+    <div class="re-view-wrap">
+    @if (saving()) {
+      <div class="re-progress" role="status" aria-live="polite">
+        @let p = saveProgress();
+        @let label = p === null ? ("video.save_starting" | translate) : ("video.save_progress" | translate: { percent: p });
+        <ion-progress-bar
+          [type]="p === null ? 'indeterminate' : 'determinate'"
+          [value]="(p ?? 0) / 100"
+          [attr.aria-valuenow]="p"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          [attr.aria-label]="label"
+        ></ion-progress-bar>
+        <p class="re-progress-text">{{ label }}</p>
+        <ion-button type="button" fill="clear" color="danger" class="sc-progress-cancel" (click)="cancelSave()">
+          <ion-icon slot="start" name="close-outline" aria-hidden="true"></ion-icon>
+          {{ "process.cancel" | translate }}
+        </ion-button>
+      </div>
+    }
+    <div class="re-viewport rv-viewport" [class.is-locked]="saving()">
+      <div
+        class="re-stage rv-stage"
+        [class.is-adding]="adding() || canPlace()"
+        [style.--re-aspect]="aspect()"
+        [style.--re-zoom]="1"
+        (pointerdown)="startDraw($event)"
+        (pointermove)="moveDraw($event)"
+        (pointerup)="endDraw()"
+        (pointercancel)="endDraw()"
+      >
+        <video
+          #player
+          class="rv-video"
+          [src]="video().PreviewURL"
+          preload="auto"
+          playsinline
+          disablepictureinpicture
+          (play)="onPlay()"
+          (pause)="onPause()"
+          (ended)="onPause()"
+          (seeked)="onSeeked()"
+          (loadeddata)="onLoaded()"
+          (error)="playError.set(true)"
+        ></video>
+        <canvas
+          #overlay
+          class="rv-overlay"
+          [attr.width]="video().PreviewWidth"
+          [attr.height]="video().PreviewHeight"
+          aria-hidden="true"
+        ></canvas>
+      </div>
+    </div>
+    @if (adding()) {
+      <p class="re-hidden-note" role="status">{{ "video.add_hint" | translate }}</p>
+    } @else if (playError()) {
+      <p class="re-hidden-note" role="alert">{{ "video.play_error" | translate }}</p>
+    }
+    </div>
+
+    <div class="rv-controls">
+      <ion-button
+        type="button"
+        fill="clear"
+        color="medium"
+        [attr.aria-label]="'video.back_frame' | translate"
+        [attr.title]="'video.back_frame' | translate"
+        (click)="step(-1)"
+      >
+        <ion-icon slot="icon-only" name="play-back-outline" aria-hidden="true"></ion-icon>
+      </ion-button>
+      <ion-button
+        type="button"
+        fill="clear"
+        color="primary"
+        [attr.aria-label]="(playing() ? 'video.pause' : 'video.play') | translate"
+        [attr.title]="(playing() ? 'video.pause' : 'video.play') | translate"
+        (click)="togglePlay()"
+      >
+        <ion-icon slot="icon-only" [name]="playing() ? 'pause-outline' : 'play-outline'" aria-hidden="true"></ion-icon>
+      </ion-button>
+      <ion-button
+        type="button"
+        fill="clear"
+        color="medium"
+        [attr.aria-label]="'video.next_frame' | translate"
+        [attr.title]="'video.next_frame' | translate"
+        (click)="step(1)"
+      >
+        <ion-icon slot="icon-only" name="play-forward-outline" aria-hidden="true"></ion-icon>
+      </ion-button>
+      <input
+        class="rv-scrub"
+        type="range"
+        min="0"
+        [max]="video().Frames - 1"
+        step="1"
+        [value]="frame()"
+        [attr.aria-label]="'video.position' | translate"
+        [attr.aria-valuetext]="timeLabel()"
+        (input)="onScrub($event)"
+      />
+      <span class="rv-time">{{ timeLabel() }}</span>
+      <span class="rv-sr" aria-live="polite">{{ playing() ? "" : ("video.on_frame" | plural: onFrame()) }}</span>
+    </div>
+
+    <div class="rv-bar">
+      <div class="re-style rv-views" role="radiogroup" [attr.aria-label]="'video.view.label' | translate">
+        @for (v of views; track v) {
+          <button
+            type="button"
+            role="radio"
+            class="re-style-chip"
+            [class.active]="view() === v"
+            [attr.aria-checked]="view() === v"
+            (click)="view.set(v)"
+          >
+            {{ "video.view." + v | translate }}
+          </button>
+        }
+      </div>
+      <ion-button type="button" [fill]="adding() ? 'solid' : 'outline'" color="primary" (click)="startAdding()">
+        <ion-icon slot="start" name="add-outline" aria-hidden="true"></ion-icon>
+        {{ "video.add" | translate }}
+      </ion-button>
+    </div>
+  </div>
+
+  <aside class="re-list rv-list" [attr.aria-label]="'video.faces' | translate">
+    @if (selected(); as t) {
+      <section class="rv-detail" [attr.aria-label]="trackLabel(t)">
+        <div class="rv-detail-head">
+          <h3 class="re-box-title">{{ trackLabel(t) }}</h3>
+          <span class="rv-detail-time">{{ trackTime(t) }}</span>
+        </div>
+        @if (selectedPerson(); as p) {
+          @if (p.tracks.length > 1) {
+            <p class="rv-detail-part">
+              {{ "video.part" | translate: { n: p.tracks.indexOf(t) + 1, count: p.tracks.length } }}
+            </p>
+          }
+        }
+        @if (t.review && !t.removed) {
+          <p class="re-note re-note-warn">
+            <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon>
+            <span>{{ "video.check_track" | translate }}</span>
+          </p>
+        }
+        @if (t.possible && t.removed) {
+          <p class="re-note">
+            <ion-icon name="eye-off-outline" aria-hidden="true"></ion-icon>
+            <span>{{ "video.possible_note" | translate }}</span>
+          </p>
+        }
+        @if (t.kind === "added") {
+          <p class="re-note">
+            <ion-icon name="information-circle-outline" aria-hidden="true"></ion-icon>
+            <span>{{ "video.place_hint" | translate }}</span>
+          </p>
+        }
+        @if (!t.removed) {
+          <div class="re-style" role="radiogroup" [attr.aria-label]="'redact.style' | translate">
+            @for (s of styles; track s) {
+              <button
+                type="button"
+                role="radio"
+                class="re-style-chip"
+                [class.active]="t.style === s"
+                [attr.aria-checked]="t.style === s"
+                (click)="setStyle(t, s)"
+              >
+                {{ "redact.style." + s | translate }}
+              </button>
+            }
+          </div>
+          <div class="rv-detail-actions">
+            <ion-button type="button" fill="outline" color="medium" size="small" (click)="setEdge(t, 'start')">
+              {{ "video.start_here" | translate }}
+            </ion-button>
+            <ion-button type="button" fill="outline" color="medium" size="small" (click)="setEdge(t, 'end')">
+              {{ "video.end_here" | translate }}
+            </ion-button>
+            @if ((selectedPerson()?.tracks?.length ?? 0) > 1) {
+              <ion-button type="button" fill="outline" color="medium" size="small" (click)="separate(t)">
+                {{ "video.separate" | translate }}
+              </ion-button>
+            }
+          </div>
+        }
+        <div class="rv-detail-actions">
+          @if (t.kind === "found" && t.removed) {
+            <ion-button type="button" fill="clear" color="primary" size="small" (click)="toggleRemoved(t)">
+              <ion-icon slot="start" [name]="t.possible ? 'eye-outline' : 'arrow-undo-outline'" aria-hidden="true"></ion-icon>
+              {{ (t.possible ? "video.turn_on" : "video.restore") | translate }}
+            </ion-button>
+          } @else {
+            <ion-button type="button" fill="clear" color="danger" size="small" (click)="remove(t)">
+              <ion-icon slot="start" name="trash-outline" aria-hidden="true"></ion-icon>
+              {{ "video.remove" | translate }}
+            </ion-button>
+          }
+        </div>
+      </section>
+    } @else {
+      <p class="re-empty">{{ (hasFaces() ? "video.select_hint" : "video.none_hint") | translate }}</p>
+    }
+  </aside>
+</div>
+
+<section class="rv-timeline" [attr.aria-label]="'video.timeline' | translate">
+  <ul class="rv-rows">
+    @for (p of listed(); track p.key) {
+      <ng-container *ngTemplateOutlet="row; context: { $implicit: p }" />
+    }
+    @if (possiblePeople().length) {
+      <li class="rv-row rv-row-fold">
+        <button type="button" class="rv-fold" [attr.aria-expanded]="showPossible()" (click)="togglePossible()">
+          <ion-icon [name]="showPossible() ? 'chevron-down-outline' : 'chevron-forward-outline'" aria-hidden="true"></ion-icon>
+          {{ "video.possible_list" | plural: possiblePeople().length }}
+        </button>
+      </li>
+      @if (showPossible()) {
+        @for (p of possiblePeople(); track p.key) {
+          <ng-container *ngTemplateOutlet="row; context: { $implicit: p }" />
+        }
+      }
+    }
+  </ul>
+</section>
+
+<ng-template #row let-p>
+  @let sel = p.key === selected()?.person;
+  <li class="rv-row" [class.is-selected]="sel" [class.is-removed]="p.removed" [class.is-review]="p.review">
+    <button type="button" class="rv-row-name" [attr.aria-pressed]="sel" (click)="selectPerson(p)">
+      <span class="rv-row-label">{{ trackLabel(p.tracks[0]) }}</span>
+      @if (p.removed) {
+        <span class="sc-pill">{{ (p.possible ? "video.possible" : "video.removed") | translate }}</span>
+      } @else if (p.review) {
+        <span class="sc-pill sc-pill-warn">{{ "video.check" | translate }}</span>
+      }
+    </button>
+    <div #lane class="rv-lane" (click)="seekPerson($event, lane, p)">
+      @for (t of p.tracks; track t.id) {
+        <span
+          class="rv-span"
+          [class.is-current]="t.id === selectedId()"
+          [style.--rv-from]="pos(t.start) + '%'"
+          [style.--rv-len]="pos(t.end + 1 - t.start) + '%'"
+        ></span>
+      }
+      <span class="rv-head" [style.--rv-at]="pos(frame()) + '%'" aria-hidden="true"></span>
+    </div>
+  </li>
+</ng-template>

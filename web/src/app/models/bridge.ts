@@ -398,6 +398,101 @@ export interface RefCheck {
   After: RefScore;
 }
 
+/** One face followed through a video. */
+export interface VideoTrack {
+  Start: number;
+  /** Four numbers per frame from Start: x, y, width, height in video pixels, margin and motion included. */
+  Boxes: number[];
+  /** One per frame: 0 found by the detector, 1 a short gap filled in, 2 held before or after. */
+  Sources: number[];
+  Detections: number;
+  /** Short, or the detector kept losing it: may not be a face, or a face found only in places. */
+  Review: boolean;
+  /** The detector was confident; other tracks start turned off as possible faces. */
+  Likely: boolean;
+  /** Tracks with the same number are one person, matched by face recognition. */
+  Person: number;
+}
+
+/** An opened video. Frame n starts at n / FrameRate seconds in the preview copy. */
+export interface VideoRedaction {
+  /** Cancel stopped the scan; nothing else is set. */
+  Cancelled: boolean;
+  SessionID: string;
+  Name: string;
+  Width: number;
+  Height: number;
+  Frames: number;
+  FrameRate: number;
+  DurationSec: number;
+  /** Plays a small copy of the video, frame for frame with Tracks. */
+  PreviewURL: string;
+  PreviewWidth: number;
+  PreviewHeight: number;
+  Tracks: VideoTrack[];
+}
+
+/** A box the user placed on one frame of a face they added, in video pixels. */
+export interface VideoKey {
+  Frame: number;
+  X: number;
+  Y: number;
+  Width: number;
+  Height: number;
+}
+
+/** One face to hide in a saved video. */
+export interface VideoFace {
+  /** Index in VideoRedaction.Tracks of a found face, or -1 for one the user added. */
+  Track: number;
+  Keys: VideoKey[];
+  Start: number;
+  End: number;
+  Style: "box" | "blur";
+}
+
+/** A saved video. Path is "" when the dialog was dismissed or Cancel stopped it (Cancelled). */
+export interface VideoSaved {
+  Path: string;
+  Cancelled: boolean;
+  /** Plays the saved file in the window. */
+  PreviewURL: string;
+}
+
+/** How one face hidden in a saved video held up, in the order the faces were saved. */
+export interface VideoFaceCheck {
+  /** Frames checked; 0 when the face could not be located in the original. */
+  Frames: number;
+  Found: number;
+  Matches: number;
+  Similarity: number;
+  Thumbnail?: string;
+}
+
+/** A face the detector still finds in the saved video where no cover hides it. */
+export interface VideoVisible {
+  Start: number;
+  End: number;
+  Frame: number;
+  X: number;
+  Y: number;
+  Width: number;
+  Height: number;
+  Likely: boolean;
+  Thumbnail?: string;
+}
+
+/** The recognition check of a saved video. */
+export interface VideoCheck {
+  Cancelled: boolean;
+  Faces: VideoFaceCheck[];
+  Visible: VideoVisible[];
+  Samples: number;
+  Detector: string;
+  Recognizer: string;
+  Threshold: number;
+}
+
 export interface Bridge {
   SelectFiles: () => Promise<FileItem[]>;
   AddFiles: () => Promise<FileItem[]>;
@@ -440,6 +535,14 @@ export interface Bridge {
   /** Compares one face (index in the last CheckRedaction) with another photo of the person, picked in a native dialog. */
   CompareRedaction: (sessionID: string, boxes: RedactBox[], faceIndex: number) => Promise<RefCheck>;
   CheckRedactionSaved: (path: string) => Promise<RedactCheck>;
+  /** Finds and follows the faces in the remembered video at index. Takes minutes; progress stage "detect"; Cancel stops it. */
+  OpenVideoRedaction: (index: number) => Promise<VideoRedaction>;
+  /** Releases the open video and deletes its preview copy. */
+  CloseVideoRedaction: (sessionID: string) => Promise<void>;
+  /** Asks where to save, then writes the video with each face hidden. Progress stage "render"; Cancel stops it. */
+  SaveVideoRedaction: (sessionID: string, faces: VideoFace[]) => Promise<VideoSaved>;
+  /** Checks a video saved from the open one. Progress stage "check"; Cancel stops it. */
+  CheckVideoSaved: (path: string) => Promise<VideoCheck>;
 }
 
 export interface LogPolicy {

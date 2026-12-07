@@ -191,6 +191,7 @@ type photoDialogs struct{ files []string }
 func (d photoDialogs) OpenScrubFiles(context.Context, string) ([]string, error) { return d.files, nil }
 func (photoDialogs) SaveMedia(context.Context, string, string) (string, error)  { return "", nil }
 func (photoDialogs) SaveLogs(context.Context, string, string) (string, error)   { return "", nil }
+func (photoDialogs) SaveVideo(context.Context, string, string) (string, error)  { return "", nil }
 func (photoDialogs) OpenPhoto(context.Context, string) (string, error)          { return "", nil }
 func (photoDialogs) SavePhoto(_ context.Context, _, def, _ string) (string, error) {
 	return strings.Replace(def, "_redacted", "_desktop", 1), nil

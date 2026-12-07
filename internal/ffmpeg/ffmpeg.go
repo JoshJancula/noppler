@@ -323,3 +323,7 @@ func (c *Client) mapArg(absWork, arg string) (string, error) {
 
 // Image returns the Docker runtime image, or "" when ffmpeg runs directly.
 func (c *Client) Image() string { return c.image }
+
+// Local reports whether ffmpeg runs directly rather than in Docker. Video
+// redaction needs it.
+func (c *Client) Local() bool { return c.local }

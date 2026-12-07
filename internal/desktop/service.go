@@ -39,6 +39,9 @@ type Dialogs interface {
 	SavePhoto(ctx context.Context, lang, defaultPath, format string) (string, error)
 	// OpenPhoto picks one photo to read; "" when the dialog is dismissed.
 	OpenPhoto(ctx context.Context, lang string) (string, error)
+	// SaveVideo picks where a redacted video goes. defaultPath is the
+	// suggested folder and name.
+	SaveVideo(ctx context.Context, lang, defaultPath string) (string, error)
 }
 
 // Events emits progress and diagnostics updates to the UI.
@@ -83,6 +86,13 @@ type Service struct {
 	lang   atomic.Pointer[string]
 	// redaction is the one open photo, or nil.
 	redaction *redaction
+	// video is the one open video for redaction, or nil.
+	video *videoRedaction
+	// openVideo finds faces in a video; nil uses openVideo.
+	openVideo videoOpener
+	// renderVideo writes a redacted video; nil uses renderVideo.
+	renderVideo    videoRenderer
+	recogniseVideo videoChecker
 	// savedRedactions are the copies this session wrote, by path, so the
 	// recognition check can be asked for only those.
 	savedRedactions map[string]savedRedaction

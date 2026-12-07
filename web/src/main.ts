@@ -1,11 +1,12 @@
 import { provideHttpClient } from "@angular/common/http";
 import { bootstrapApplication } from "@angular/platform-browser";
-import { provideRouter } from "@angular/router";
+import { RouteReuseStrategy, provideRouter } from "@angular/router";
 import { provideIonicAngular } from "@ionic/angular";
 import { provideTranslateService } from "@ngx-translate/core";
 import { provideTranslateHttpLoader } from "@ngx-translate/http-loader";
 import { AppComponent } from "./app/app.component";
 import { routes } from "./app/app.routes";
+import { KeepPagesStrategy } from "./app/keep-pages.strategy";
 import { registerIcons } from "./app/icons";
 import { LocaleService } from "./app/services/locale.service";
 import { ThemeService } from "./app/services/theme.service";
@@ -20,6 +21,7 @@ bootstrapApplication(AppComponent, {
     provideIonicAngular({ mode: "ios" }),
     provideHttpClient(),
     provideRouter(routes),
+    { provide: RouteReuseStrategy, useClass: KeepPagesStrategy },
     provideTranslateService({
       fallbackLang: "en",
       lang: "en",

@@ -20,6 +20,8 @@ type fakeDialogs struct {
 	savePhoto func(defaultPath, format string) string
 	// openPhoto answers OpenPhoto; nil is a dismissed dialog.
 	openPhoto func() string
+	// saveVideo answers SaveVideo; nil is a dismissed dialog.
+	saveVideo func(defaultPath string) string
 }
 
 func (f fakeDialogs) OpenPhoto(context.Context, string) (string, error) {
@@ -27,6 +29,13 @@ func (f fakeDialogs) OpenPhoto(context.Context, string) (string, error) {
 		return "", nil
 	}
 	return f.openPhoto(), nil
+}
+
+func (f fakeDialogs) SaveVideo(_ context.Context, _, def string) (string, error) {
+	if f.saveVideo == nil {
+		return "", nil
+	}
+	return f.saveVideo(def), nil
 }
 
 func (f fakeDialogs) OpenScrubFiles(context.Context, string) ([]string, error) {

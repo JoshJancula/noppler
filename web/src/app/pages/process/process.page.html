@@ -15,6 +15,17 @@
         <ion-icon slot="start" name="download-outline" aria-hidden="true"></ion-icon>
         {{ (redactSaving() ? "redact.saving" : "redact.save") | translate }}
       </ion-button>
+    } @else if (view() === "redact-video") {
+      <ion-button
+        type="button"
+        color="primary"
+        class="process-redact-save"
+        [disabled]="!videoCanSave()"
+        (click)="saveVideo()"
+      >
+        <ion-icon slot="start" name="download-outline" aria-hidden="true"></ion-icon>
+        {{ (videoSaving() ? "redact.saving" : "video.save") | translate }}
+      </ion-button>
     } @else {
       <ion-button
         type="button"
@@ -213,11 +224,17 @@
                 <section class="section" aria-labelledby="redact-style-label">
                   <h3 class="section-title" id="redact-style-label">{{ "redact.style" | translate }}</h3>
                   <div class="proc-mode-grid" role="radiogroup" [attr.aria-labelledby]="'redact-style-label'">
-                    @for (v of redactStyles; track v) {
+                    @for (v of redactStyles(); track v) {
                       <ng-container *ngTemplateOutlet="radioOption; context: { $implicit: redactStyle, value: v, key: 'redact.style' }" />
                     }
                   </div>
                   <p class="choice-help">{{ "redact.style_note" | translate }}</p>
+                  @if (redactVideo()) {
+                    <p class="re-note proc-order-note" role="note">
+                      <ion-icon name="information-circle-outline" aria-hidden="true"></ion-icon>
+                      <span>{{ "video.order.faces_note" | translate }}</span>
+                    </p>
+                  }
                 </section>
               </div>
             }
@@ -257,6 +274,13 @@
                   <p class="choice-help proc-strategy-none">{{ "process.strategy.none" | translate }}</p>
                 }
 
+                @if (hasVideo()) {
+                  <p class="re-note proc-order-note" role="note">
+                    <ion-icon name="information-circle-outline" aria-hidden="true"></ion-icon>
+                    <span>{{ "video.order.doppler_note" | translate }}</span>
+                  </p>
+                }
+
                 <section class="section proc-audio-options" aria-labelledby="process-audio-options-label">
                   <h3 class="section-title" id="process-audio-options-label">{{ "process.audio_options" | translate }}</h3>
                   <div class="proc-mode-grid proc-switch-grid">
@@ -270,7 +294,8 @@
         </section>
       }
 
-      @if (files().length) {
+      <!-- While running, the progress bar below says what is happening. -->
+      @if (files().length && !busy()) {
         <div class="action-bar action-bar-center">
           <ion-button type="button" color="primary" [disabled]="!canRun()" (click)="run()">
             <ion-icon slot="start" name="play-outline" aria-hidden="true"></ion-icon>
@@ -290,6 +315,52 @@
         (done)="nextRedaction($event)"
         (closed)="finishRedaction()"
       />
+    }
+  } @else if (view() === "redact-video" || view() === "video-result") {
+    @if (videoRedaction(); as v) {
+      <app-video-redact-editor
+        [hidden]="view() !== 'redact-video'"
+        [active]="view() === 'redact-video'"
+        [video]="v"
+        [defaultStyle]="redactStyle()"
+        (closed)="closeVideo()"
+        (saved)="showVideoResult($event)"
+      />
+      @if (view() === "video-result" && videoSaved(); as s) {
+        <section class="sc-results sc-success" aria-labelledby="vr-results-label">
+          <div class="sc-success-head">
+            <h2 class="section-title" id="vr-results-label">{{ "scrub.results" | translate }}</h2>
+            <div class="sc-summary">
+              <p class="sc-summary-main">{{ "video.summary" | translate }}</p>
+            </div>
+          </div>
+          <p class="re-note re-note-warn rd-reminder" role="note">
+            <ion-icon name="alert-circle-outline" aria-hidden="true"></ion-icon>
+            <span>{{ "video.reminder" | translate }}</span>
+          </p>
+          <div class="rd-card vr-card">
+            <app-video-result #player [savedUrl]="s.saved.PreviewURL" [originalUrl]="v.PreviewURL" [width]="v.Width" [height]="v.Height" />
+            <div class="rd-meta">
+              <span class="rd-name" [attr.title]="s.saved.Path">{{ basename(s.saved.Path) }}</span>
+              <ion-button type="button" fill="clear" color="dark" (click)="reveal(s.saved.Path)">
+                <ion-icon slot="start" name="folder-open-outline" aria-hidden="true"></ion-icon>
+                {{ "history.reveal" | translate }}
+              </ion-button>
+            </div>
+            <app-video-check [path]="s.saved.Path" [faces]="s.faces" [frameRate]="v.FrameRate" (show)="player.seek($event, v.FrameRate)" />
+          </div>
+          <div class="action-bar action-bar-center sc-results-actions">
+            <ion-button type="button" fill="clear" color="medium" (click)="backToVideoReview()">
+              <ion-icon slot="start" name="arrow-back-outline" aria-hidden="true"></ion-icon>
+              {{ "video.back_to_review" | translate }}
+            </ion-button>
+            <ion-button type="button" fill="clear" color="tertiary" class="n-btn-more" (click)="processMore()">
+              <ion-icon slot="start" name="add-outline" aria-hidden="true"></ion-icon>
+              {{ "process.more" | translate }}
+            </ion-button>
+          </div>
+        </section>
+      }
     }
   } @else if (view() === "redacted") {
     <section class="sc-results sc-success" aria-labelledby="rd-results-label">
@@ -470,6 +541,19 @@
                 </div>
               </div>
               <div class="sc-card-actions">
+                @if (isVideo(c.Output)) {
+                  <ion-button
+                    type="button"
+                    fill="clear"
+                    color="tertiary"
+                    class="proc-hide-faces"
+                    [disabled]="busy()"
+                    (click)="hideFacesIn(c.Output)"
+                  >
+                    <ion-icon slot="start" name="eye-off-outline" aria-hidden="true"></ion-icon>
+                    {{ "video.order.hide_faces" | translate }}
+                  </ion-button>
+                }
                 <ion-button type="button" fill="clear" (click)="reveal(c.Output)">
                   <ion-icon slot="start" name="folder-open-outline" aria-hidden="true"></ion-icon>
                   {{ "scrub.open_file" | translate }}

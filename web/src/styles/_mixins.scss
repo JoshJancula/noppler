@@ -16,3 +16,13 @@
   font-size: var(--n-text-md);
   line-height: var(--n-leading-snug);
 }
+
+// Read by screen readers, not shown.
+@mixin visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
