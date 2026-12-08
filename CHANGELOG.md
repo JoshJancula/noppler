@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.0](https://github.com/JoshJancula/noppler/compare/v1.0.0...v1.1.0) (2026-12-08)
+
+
+### Added
+
+* **redact:** blur or box faces in video ([609979d](https://github.com/JoshJancula/noppler/commit/609979dc406b897ce5351477986fbc7138607fb1))
+* **scrub:** show GPS positions on a map, with the nearest town and address ([2bdd08d](https://github.com/JoshJancula/noppler/commit/2bdd08d0f518ae5d9ea23eb6e2cc6ace9f5391c9))
+
 ## [1.0.0](https://github.com/JoshJancula/noppler/compare/v0.1.0...v1.0.0) (2026-12-06)
 
 
